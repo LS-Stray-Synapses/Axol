@@ -470,6 +470,8 @@ OPERATION_ROLES = {
     "plugins.list": "user",
     "plugins.load": "user",
     "plugins.unload": "user",
+    "plugins.approve": "admin",
+    "plugins.unapprove": "admin",
     "sessions.delete": "user",
     "people.list": "admin",
     "people.invite": "admin",
@@ -507,13 +509,26 @@ async def operation(t: Turn, name: str, args: dict):
         return path.read_text()
     
     if name == "plugins.list":
+        # Users see the approved plugins; admins see all of them, marked.
+        approved = ACCOUNTS.approved_plugins()
         return [
-            {"name": n, "ui_url": f"/plugins/{n}/ui.js", "loaded": n in t.loaded}
+            {"name": n, "ui_url": f"/plugins/{n}/ui.js", "loaded": n in t.loaded, "approved": n in approved}
             for n in available_plugins()
+            if t.user.role == "admin" or n in approved
         ]
 
     if name == "plugins.load":
-        await t.load_plugin(str(args.get("name")))
+        plugin = str(args.get("name"))
+        if t.user.role != "admin" and plugin not in ACCOUNTS.approved_plugins():
+            raise PermissionError(f"'{plugin}' isn't approved: ask an admin")
+        await t.load_plugin(plugin)
+        return True
+
+    if name in ("plugins.approve", "plugins.unapprove"):
+        plugin = str(args.get("name"))
+        if plugin not in available_plugins():
+            raise KeyError(f"no plugin '{plugin}' in plugins/")
+        (ACCOUNTS.approve_plugin if name == "plugins.approve" else ACCOUNTS.unapprove_plugin)(plugin)
         return True
 
     if name == "plugins.unload":

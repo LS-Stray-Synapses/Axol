@@ -6,6 +6,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PluginInfo } from "../../plugin-api";
+import { currentUser } from "../auth";
 import { callOperation } from "../backend";
 import { unloadPlugin } from "../plugins";
 import { useStore } from "../store";
@@ -13,11 +14,15 @@ import { useOperation } from "./useOperation";
 
 interface Available {
   name: string;
+  /** approved by an admin for everyone (users only get approved plugins listed) */
+  approved: boolean;
 }
 
 function parseList(raw: unknown): Available[] {
   if (!Array.isArray(raw)) throw new Error("plugins.list did not return a list");
-  return raw.filter((p) => typeof p?.name === "string").map((p: { name: string }) => ({ name: p.name }));
+  return raw
+    .filter((p) => typeof p?.name === "string")
+    .map((p: { name: string; approved?: unknown }) => ({ name: p.name, approved: p.approved === true }));
 }
 
 const STATUS_STYLE: Record<PluginInfo["status"] | "off", string> = {
@@ -49,6 +54,22 @@ export function PluginsTab() {
   // (or everything loaded, if the server can't list at all).
   const names = new Set<string>([...(list.status === "ok" ? list.data.map((p) => p.name) : []), ...Object.keys(loaded)]);
   const serverCanList = list.status === "ok";
+
+  const isAdmin = currentUser()?.role === "admin";
+  const approved = new Set(list.status === "ok" ? list.data.filter((p) => p.approved).map((p) => p.name) : []);
+
+  async function approve(name: string, yes: boolean) {
+    setBusy(name);
+    setNote(null);
+    try {
+      await callOperation(yes ? "plugins.approve" : "plugins.unapprove", { name });
+      refresh();
+    } catch (err) {
+      setNote(`Couldn't change approval for '${name}': ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function act(name: string, op: "plugins.load" | "plugins.unload") {
     setBusy(name);
@@ -114,6 +135,13 @@ export function PluginsTab() {
                   </>
                 ) : (
                   <PluginButton label="Load" disabled={busy !== null || !serverCanList} onClick={() => act(name, "plugins.load")} />
+                )}
+                {isAdmin && serverCanList && (
+                  <PluginButton
+                    label={approved.has(name) ? "Withdraw approval" : "Approve for everyone"}
+                    disabled={busy !== null}
+                    onClick={() => approve(name, !approved.has(name))}
+                  />
                 )}
               </div>
             </li>

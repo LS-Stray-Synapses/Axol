@@ -350,3 +350,36 @@ def test_deleting_someone_removes_their_data(server):
     assert ms.ACCOUNTS.get(temp.id) is None
     assert not (tmp / "workspace" / temp.id).exists()
     assert not (tmp / "data" / "users" / temp.id).exists()
+
+
+# --------------------------------------------------------------------------- plugins and debug
+
+def test_users_only_see_and_load_approved_plugins(server, maria):
+    ms, client, _ = server
+    ms.ACCOUNTS.unapprove_plugin("example-tab")
+    with ws(client, login(client, "maria")) as conn:
+        assert "example-tab" not in [p["name"] for p in call(conn, "plugins.list")["result"]]
+        refused = call(conn, "plugins.load", {"name": "example-tab"})
+    with ws(client, login(client, "lenos")) as conn:
+        everything = call(conn, "plugins.list")["result"]
+        assert call(conn, "plugins.approve", {"name": "example-tab"})["ok"] is True
+    with ws(client, login(client, "maria")) as conn:
+        allowed = call(conn, "plugins.load", {"name": "example-tab"})
+
+    assert refused["ok"] is False and "approved" in refused["error"]
+    assert {"name": "example-tab", "approved": False}.items() <= next(p for p in everything if p["name"] == "example-tab").items()
+    assert allowed["ok"] is True
+
+
+def test_users_cannot_approve_plugins(server, maria):
+    _, client, _ = server
+    with ws(client, login(client, "maria")) as conn:
+        assert call(conn, "plugins.approve", {"name": "crash-tab"})["ok"] is False
+
+
+def test_debug_operations_are_for_admins(server, maria):
+    _, client, _ = server
+    with ws(client, login(client, "maria")) as conn:
+        r = call(conn, "debug.echo", {"x": 1})
+
+    assert r["ok"] is False and "only admins" in r["error"]

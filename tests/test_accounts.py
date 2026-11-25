@@ -218,3 +218,14 @@ def test_change_password_keeps_only_the_current_session(acc):
 
     assert acc.session_user(here) == u
     assert acc.session_user(elsewhere) is None
+
+
+def test_plugin_approvals(acc):
+    assert acc.approved_plugins() == set()
+
+    acc.approve_plugin("example-tab")
+    acc.approve_plugin("example-tab")  # twice is fine
+
+    assert acc.approved_plugins() == {"example-tab"}
+    acc.unapprove_plugin("example-tab")
+    assert acc.approved_plugins() == set()

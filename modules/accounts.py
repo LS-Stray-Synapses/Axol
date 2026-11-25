@@ -105,6 +105,9 @@ create table if not exists setup (
     token_hash text primary key,
     created real not null
 );
+create table if not exists approved_plugins (
+    name text primary key              -- plugins any user may turn on
+);
 """
 
 
@@ -300,3 +303,15 @@ class Accounts:
         user = self.create_user(username, password, "admin")
         self._query("delete from setup")
         return user
+
+    # ------------------------------------------------------------------ plugins
+
+    def approved_plugins(self) -> set[str]:
+        """Plugins an admin has approved for everyone (a plugin is code that runs in the page)."""
+        return {r["name"] for r in self._query("select name from approved_plugins")}
+
+    def approve_plugin(self, name: str) -> None:
+        self._query("insert or ignore into approved_plugins values (?)", (name,))
+
+    def unapprove_plugin(self, name: str) -> None:
+        self._query("delete from approved_plugins where name = ?", (name,))

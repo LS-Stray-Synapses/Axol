@@ -9,3 +9,4 @@ websockets==17.4   # uvicorn needs this to speak WebSocket
 mcp==2.3.0
 openai==3.46.0
 pydantic==2.14.3
+argon2-cffi==25.1.0   # password hashing (Argon2id) for accounts

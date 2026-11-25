@@ -12,7 +12,8 @@ dependencies = [
     "websockets>=13",
     "mcp>=2.3.0",
     "openai>=3.46.0",
-    "pydantic>=2.14.3"
+    "pydantic>=2.14.3",
+    "argon2-cffi>=25.1.0"
 ]
 
 [tool.pytest.ini_options]

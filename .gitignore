@@ -34,3 +34,6 @@ sessions/
 # (~/Axol-workspace, ~/.local/share/axol), but never commit them here either.
 workspace/
 memory.md
+
+# Plan-execution scratch (superpowers ledgers)
+.superpowers/

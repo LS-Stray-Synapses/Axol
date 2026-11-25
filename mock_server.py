@@ -24,6 +24,7 @@ import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager
 from modules.settings import load_settings
 from modules.origins import origin_allowed
+from modules.paths import confined
 from modules.model_status import UNREACHABLE, classify_health, health_url, probe
 
 SETTINGS = load_settings()
@@ -438,10 +439,7 @@ async def operation(t: Turn, name: str, args: dict):
         return workspace_snapshot(WORKSPACE)
 
     if name == "workspace.read":
-        rel = str(args.get("path", ""))
-        path = (WORKSPACE / rel).resolve()
-        if not str(path).startswith(str(WORKSPACE.resolve())):
-            raise ValueError("path outside workspace")
+        path = confined(WORKSPACE, str(args.get("path", "")))
         if not path.exists() or not path.is_file():
             return None
         return path.read_text()

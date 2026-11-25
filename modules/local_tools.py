@@ -1,5 +1,6 @@
 from pathlib import Path
-import os
+
+from .paths import PathError, confined
 
 class LocalTools():
     def __init__(self, workspace:Path, memory_file:Path):
@@ -19,20 +20,34 @@ class LocalTools():
     def list_files(self) -> str:
         return "\n".join(p.name for p in self.workspace.iterdir()) or "(empty)"
 
+    # Every file name goes through confined() (modules/paths.py): anything that
+    # would leave the workspace is refused with an error the model can read.
+
     def read_file(self, filename: str) -> str:
-        path = self.workspace / filename
+        try:
+            path = confined(self.workspace, filename)
+        except PathError as e:
+            return f"error: {e}"
         if not path.is_file():
             return f"error: no file named {filename}"
         return path.read_text(encoding="utf-8")
 
     def write_file(self, filename: str, content: str) -> str:
-        path = self.workspace / filename
+        try:
+            path = confined(self.workspace, filename)
+        except PathError as e:
+            return f"error: {e}"
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
         return f"wrote {filename}"
-    
+
     def delete_file(self, filename: str) -> str:
-        if os.path.exists(self.workspace / filename):
-            os.remove(self.workspace / filename)
+        try:
+            path = confined(self.workspace, filename)
+        except PathError as e:
+            return f"error: {e}"
+        if path.is_file():
+            path.unlink()
         return f"delete {filename}"
 
     def tool_registry(self) -> dict[str, object]:

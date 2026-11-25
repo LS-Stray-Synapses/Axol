@@ -20,6 +20,7 @@ Why each piece exists: docs/Architecture/Containers.md
 
 import argparse
 import hashlib
+import ipaddress
 import os
 import re
 import shutil
@@ -72,7 +73,12 @@ SETTINGS = [
     ("AXOL_GPU", "GPU to use (from `nvidia-ctk cdi list`)", "nvidia.com/gpu=0"),
     ("AXOL_CUDA_ARCH", "GPU architecture to compile for (detected)", "120"),
     ("AXOL_CTX_SIZE", "Context size in tokens (8192 fits 8 GB; more VRAM allows more)", "8192"),
+    ("AXOL_MESHNET_ADDRESS", "Meshnet address to listen on too (empty = only this machine)", ""),
 ]
+# Settings that may be empty.
+OPTIONAL_SETTINGS = {"AXOL_MESHNET_ADDRESS"}
+# NordVPN Meshnet (like Tailscale) gives each device an address in this range.
+MESHNET_RANGE = ipaddress.ip_network("100.64.0.0/10")
 
 
 # --------------------------------------------------------------------------- pure helpers (tested)
@@ -128,6 +134,19 @@ def needs_rebuild(changed: list[str]) -> bool:
     return any(f == p or f.startswith(p) for f in changed for p in IMAGE_INPUTS)
 
 
+def meshnet_addresses(ip_output: str) -> list[str]:
+    """IPv4 addresses in the Meshnet range, from `ip -4 -o addr show`."""
+    found = []
+    for m in re.finditer(r"\binet (\d+\.\d+\.\d+\.\d+)/", ip_output):
+        if ipaddress.ip_address(m.group(1)) in MESHNET_RANGE:
+            found.append(m.group(1))
+    return found
+
+
+def missing_settings(env: dict[str, str]) -> list[str]:
+    return [name for name, _, _ in SETTINGS if name not in OPTIONAL_SETTINGS and not env.get(name)]
+
+
 def storage_moved(xdg_data_home: str | None, home: Path, storage_conf_exists: bool) -> bool:
     """True when Podman would keep its storage somewhere unusual (a snap app's XDG_DATA_HOME)
     and nothing pins it: systemd, other terminals and the health checks would look elsewhere."""
@@ -147,7 +166,14 @@ def storage_conf_text(home: Path, uid: int) -> str:
     )
 
 
-def unit_text(repo: Path, compose: str) -> str:
+def unit_text(repo: Path, compose: str, wait_for: str = "") -> str:
+    """A systemd user service that starts Axol at boot. With a Meshnet address, it first
+    waits (up to 2 minutes) for that address to exist, because Meshnet may connect after
+    Axol tries to start; if it still fails, systemd tries again every 30 seconds."""
+    wait = ""
+    if wait_for:
+        wait = (f"ExecStartPre=/bin/sh -c 'for i in $(seq 60); do "
+                f"ip -4 -o addr show | grep -q \" {wait_for}/\" && exit 0; sleep 2; done; exit 0'\n")
     return (
         "[Unit]\n"
         "Description=Axol (model + harness containers)\n"
@@ -157,8 +183,11 @@ def unit_text(repo: Path, compose: str) -> str:
         "Type=oneshot\n"
         "RemainAfterExit=yes\n"
         f"WorkingDirectory={repo}\n"
+        f"{wait}"
         f"ExecStart={compose} up -d\n"
         f"ExecStop={compose} down\n"
+        "Restart=on-failure\n"
+        "RestartSec=30\n"
         "TimeoutStartSec=600\n\n"
         "[Install]\n"
         "WantedBy=default.target\n"
@@ -266,7 +295,7 @@ def checks(env: dict[str, str]) -> list[Check]:
         out.append(Check("NVIDIA Container Toolkit", False, "nvidia-ctk not installed", TOOLKIT_INSTALL))
 
     # Settings, folders, model
-    missing = [name for name, _, _ in SETTINGS if not env.get(name)]
+    missing = missing_settings(env)
     out.append(Check("Settings (.env)", not missing, f"missing: {', '.join(missing)}" if missing else "",
                      "./axol setup"))
     for name in ("AXOL_WORKSPACE_PATH", "AXOL_DATA_PATH"):
@@ -277,6 +306,14 @@ def checks(env: dict[str, str]) -> list[Check]:
         out.append(Check("Model file", model.is_file(), str(model),
                          "./axol model" if env["AXOL_MODEL_FILE"] in KNOWN_MODELS
                          else f"put {env['AXOL_MODEL_FILE']} in {env['AXOL_MODELS_PATH']}"))
+
+    # Meshnet: the address Axol should listen on must exist (Meshnet on), or it can't start
+    if env.get("AXOL_MESHNET_ADDRESS"):
+        here = meshnet_addresses(run(["ip", "-4", "-o", "addr", "show"]).stdout)
+        addr = env["AXOL_MESHNET_ADDRESS"]
+        out.append(Check(f"Meshnet address {addr} present", True if addr in here else None,
+                         "" if addr in here else "Meshnet seems off, or the address changed",
+                         "turn Meshnet on (nordvpn set meshnet on), or run ./axol setup again"))
 
     # Disk space for the first build
     free = shutil.disk_usage(HOME).free / 1e9
@@ -319,6 +356,9 @@ def cmd_setup(args) -> int:
     values = dict(current)
     print("Axol setup. Press Enter to keep the value in [brackets].\n")
     for name, question, _ in SETTINGS:
+        if name == "AXOL_MESHNET_ADDRESS":
+            values[name] = ask_meshnet(current.get(name, ""), args.yes)
+            continue
         suggestion = current.get(name) or defaults[name]
         if name == "AXOL_CUDA_ARCH" and arch and current.get(name) and current[name] != arch:
             print(f"  note: this machine's GPU is {arch}, .env says {current[name]}")
@@ -349,6 +389,22 @@ def cmd_setup(args) -> int:
 
     print("\nChecking this machine:")
     return 0 if print_checks(checks(values)) else 1
+
+
+def ask_meshnet(current: str, yes: bool) -> str:
+    """Who should reach Axol: only this machine, or also devices on Meshnet."""
+    found = meshnet_addresses(run(["ip", "-4", "-o", "addr", "show"]).stdout)
+    if yes:
+        return current
+    print("Who should reach Axol?")
+    print("  1) only this machine (open it here, or through SSH)")
+    if found:
+        print(f"  2) this machine and your Meshnet devices (Axol listens on {found[0]} too; everyone logs in)")
+    else:
+        print("  (Meshnet isn't on here, so only option 1 now. Turn it on and run setup again for option 2.)")
+    default = "2" if current and found else "1"
+    answer = input(f"  [{default}] ").strip() or default
+    return found[0] if answer == "2" and found else ""
 
 
 def cmd_model(_args) -> int:
@@ -408,13 +464,17 @@ def cmd_start(args) -> int:
     rc = compose("up", "-d", *([] if have_images and not args.build else ["--build"]))
     if rc != 0:
         return rc
-    port = read_env(ENV_FILE).get("AXOL_PORT", "8000")
+    env = read_env(ENV_FILE)
+    port = env.get("AXOL_PORT", "8000")
     print("Waiting for both containers to be ready", end="", flush=True)
     deadline = time.time() + 180
     while time.time() < deadline:
         st = project_status()
         if len(st) >= 2 and all("(healthy)" in s for s in st.values()):
             print(f"\nAxol is ready: http://127.0.0.1:{port}")
+            if env.get("AXOL_MESHNET_ADDRESS"):
+                print(f"  and on Meshnet:  http://{env['AXOL_MESHNET_ADDRESS']}:{port}")
+            show_setup_link(st)
             return 0
         if any("Exited" in s for s in st.values()):
             break
@@ -422,6 +482,18 @@ def cmd_start(args) -> int:
         time.sleep(3)
     print("\nNot ready yet. See ./axol status and ./axol logs")
     return 1
+
+
+def show_setup_link(status: dict[str, str]) -> None:
+    """While nobody has an account, the harness logs a one-time link for the first admin."""
+    harness = next((n for n in status if "harness" in n), None)
+    if not harness:
+        return
+    logs = run(["podman", "logs", harness]).stdout + run(["podman", "logs", harness]).stderr
+    links = re.findall(r"setup link: (\S+)", logs)
+    if links:
+        print("\nNo accounts yet. Create the first admin here (works once, for 24 hours):")
+        print(f"  {links[-1]}")
 
 
 def cmd_stop(_args) -> int:
@@ -493,7 +565,7 @@ def cmd_autostart(args) -> int:
     if args.state == "on":
         exe = shutil.which("podman-compose") or "/usr/bin/podman-compose"
         UNIT_FILE.parent.mkdir(parents=True, exist_ok=True)
-        UNIT_FILE.write_text(unit_text(REPO, exe), encoding="utf-8")
+        UNIT_FILE.write_text(unit_text(REPO, exe, read_env(ENV_FILE).get("AXOL_MESHNET_ADDRESS", "")), encoding="utf-8")
         run(["systemctl", "--user", "daemon-reload"])
         rc = run(["systemctl", "--user", "enable", "axol.service"]).returncode
         # Lingering: your user services start at boot, before (and without) logging in.

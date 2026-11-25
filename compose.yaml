@@ -58,10 +58,13 @@ services:
       dockerfile: deploy/harness/Containerfile
     depends_on: [axol-llama]                   # started after; the UI shows "waking the model…"
     ports:
-      - 127.0.0.1:${AXOL_PORT:-8000}:8000      # this machine only
+      - 127.0.0.1:${AXOL_PORT:-8000}:8000      # this machine
+      # Meshnet, if ./axol setup chose it. Empty = 127.0.0.2, which is this machine
+      # again (loopback), so nothing new is reachable from outside.
+      - ${AXOL_MESHNET_ADDRESS:-127.0.0.2}:${AXOL_PORT:-8000}:8000
     environment:
       AXOL_LLAMA_URL: http://axol-llama:8080/v1
-      AXOL_ALLOWED_ORIGINS: http://127.0.0.1:${AXOL_PORT:-8000},http://localhost:${AXOL_PORT:-8000}
+      AXOL_ALLOWED_ORIGINS: http://127.0.0.1:${AXOL_PORT:-8000},http://localhost:${AXOL_PORT:-8000},http://${AXOL_MESHNET_ADDRESS:-127.0.0.2}:${AXOL_PORT:-8000}
       AXOL_PUBLIC_URL: http://127.0.0.1:${AXOL_PORT:-8000}   # the first-admin link points here
     volumes:
       - ${AXOL_DATA_PATH:?run ./axol setup first}:/data             # chats, memory

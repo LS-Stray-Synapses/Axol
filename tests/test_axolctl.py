@@ -158,3 +158,34 @@ def test_rebuild_only_when_an_image_changes():
     assert not axolctl.needs_rebuild(["README.md", "docs/Home.md", "tests/test_settings.py"])
     assert not axolctl.needs_rebuild(["deploy/axolctl.py"])  # the tool itself isn't in an image
     assert not axolctl.needs_rebuild([])
+
+
+# --------------------------------------------------------------------------- Meshnet
+
+IP_OUTPUT = """1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever preferred_lft forever
+2: wlp3s0    inet 192.168.10.53/24 brd 192.168.10.255 scope global dynamic wlp3s0
+5: nordlynx    inet 100.92.14.7/32 scope global nordlynx\\       valid_lft forever preferred_lft forever
+6: podman1    inet 10.89.0.1/24 brd 10.89.0.255 scope global podman1
+"""
+
+
+def test_meshnet_addresses_are_the_100_64_range_only():
+    assert axolctl.meshnet_addresses(IP_OUTPUT) == ["100.92.14.7"]
+    assert axolctl.meshnet_addresses("2: eth0    inet 100.128.0.1/24 scope global eth0") == []  # outside /10
+
+
+def test_meshnet_is_optional_but_the_rest_is_required():
+    env = {name: "x" for name, _, _ in axolctl.SETTINGS}
+    env["AXOL_MESHNET_ADDRESS"] = ""
+
+    assert axolctl.missing_settings(env) == []
+    del env["AXOL_PORT"]
+    assert axolctl.missing_settings(env) == ["AXOL_PORT"]
+
+
+def test_boot_service_waits_for_meshnet_and_retries():
+    text = axolctl.unit_text(Path("/srv/axol"), "/usr/bin/podman-compose", wait_for="100.92.14.7")
+
+    assert "100.92.14.7" in text and "ExecStartPre=" in text
+    assert "Restart=on-failure" in text
+    assert "100.92" not in axolctl.unit_text(Path("/srv/axol"), "/usr/bin/podman-compose")

@@ -1,4 +1,5 @@
-// Conversations and folders, kept in the browser (localStorage).
+// Conversations and folders. Saved through a Storage object: on the server, per person
+// (serverStorage.ts, since accounts), or localStorage in tests and older builds.
 //
 // The chat store (store.ts) stays exactly what it was: the live view of ONE
 // chat, folded from server events. This module owns the list of chats around
@@ -15,11 +16,11 @@
 
 import { create } from "zustand";
 import type { Block, ChatMessage } from "../plugin-api";
-import { callOperation } from "./backend";
-import { loadMessages, useStore } from "./store";
+import { callOperation, changeModel } from "./backend";
+import { loadMessages, setSelectedModel, useStore } from "./store";
 
 export const UNTITLED = "New chat";
-const STORAGE_KEY = "axol.conversations.v1";
+export const STORAGE_KEY = "axol.conversations.v1";
 const SAVE_DELAY_MS = 400;
 const TITLE_MAX = 60;
 
@@ -33,6 +34,8 @@ export interface Conversation {
   /** position in the list: lower comes first. Set by dragging, not by activity. */
   order: number;
   messages: ChatMessage[];
+  /** the model chosen in this chat; switching to the chat switches to it */
+  model?: string;
 }
 
 export interface Folder {
@@ -143,6 +146,7 @@ function load(storage: Storage): ConversationsState | null {
       folderId: c.folderId && folderIds.has(c.folderId) ? c.folderId : null,
       order: typeof c.order === "number" && Number.isFinite(c.order) ? c.order : NaN,
       messages: settle(c.messages),
+      ...(typeof c.model === "string" ? { model: c.model } : {}),
     };
   }
   // Chats saved before manual ordering existed: keep the order they were
@@ -230,6 +234,21 @@ function safeLocalStorage(): Storage | null {
 function show(id: string) {
   set({ activeId: id });
   loadMessages(get().conversations[id]!.messages);
+  applyConversationModel();
+}
+
+/** Record the model chosen in the open chat (the composer's model menu). */
+export function setConversationModel(model: string): void {
+  const c = active();
+  if (c && c.model !== model) set({ conversations: { ...get().conversations, [c.id]: { ...c, model } } });
+}
+
+/** Ask the server for the open chat's model, if it has one and it isn't already selected. */
+export function applyConversationModel(): void {
+  const model = active()?.model;
+  const models = useStore.getState().models ?? [];
+  if (!model || model === useStore.getState().selectedModel || !models.some((m) => m.name === model)) return;
+  if (changeModel(model)) setSelectedModel(model);
 }
 
 /** Open a fresh chat. Returns false while a turn runs. */

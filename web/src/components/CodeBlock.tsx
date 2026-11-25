@@ -1,6 +1,24 @@
 import { useMemo, useState } from "react";
 import { resolveLang, THEME, useHighlighter } from "./highlight";
 
+/** Copy by selecting a hidden text box: works on plain-http pages too. */
+export function copyWithSelection(text: string): boolean {
+  const box = document.createElement("textarea");
+  box.value = text;
+  box.setAttribute("readonly", "");
+  box.style.position = "fixed";
+  box.style.opacity = "0";
+  document.body.appendChild(box);
+  box.select();
+  try {
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    box.remove();
+  }
+}
+
 export function CodeBlock({ code, lang }: { code: string; lang?: string | undefined }) {
   const hl = useHighlighter();
   const shikiLang = resolveLang(lang);
@@ -17,12 +35,14 @@ export function CodeBlock({ code, lang }: { code: string; lang?: string | undefi
   }, [hl, shikiLang, code]);
 
   async function copy() {
+    // The Clipboard API only exists on secure pages (https or localhost). Over
+    // Meshnet the UI is plain http, so fall back to the older copy command.
     try {
-      await navigator.clipboard.writeText(code);
+      if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(code);
+      else if (!copyWithSelection(code)) throw new Error("copy refused");
       setCopied(true);
       setTimeout(() => setCopied(false), 1200);
     } catch {
-      // Clipboard API needs a secure context (https or localhost).
       setCopied(false);
     }
   }

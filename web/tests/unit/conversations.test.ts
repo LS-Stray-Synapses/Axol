@@ -341,3 +341,21 @@ it("relativeTime reads like a chat list", () => {
   expect(relativeTime(now - 3 * 3_600_000, now)).toBe("3h");
   expect(relativeTime(now - 2 * 86_400_000, now)).toBe("2d");
 });
+
+describe("model per conversation", () => {
+  it("remembers the model chosen in each conversation", async () => {
+    const { setConversationModel } = await import("../../src/conversations");
+    const storage = memoryStorage();
+    const undo = initConversations(storage);
+
+    setConversationModel("qwen3.5:4b");
+    undo(); // saves
+
+    const saved = JSON.parse(storage.getItem(KEY)!);
+    expect(saved.conversations[saved.activeId].model).toBe("qwen3.5:4b");
+    const again = initConversations(storage);
+    const state = useConversations.getState();
+    expect(state.conversations[state.activeId]!.model).toBe("qwen3.5:4b");
+    again();
+  });
+});

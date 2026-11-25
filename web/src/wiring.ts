@@ -3,10 +3,10 @@
 
 import { addApproval, clearApprovals } from "./approvals";
 import { cancel, changeModel, connect, onConnectionChange, onEvent, sendMessage } from "./backend";
-import { titleFromFirstMessage, useConversations } from "./conversations";
+import { applyConversationModel, setConversationModel, titleFromFirstMessage, useConversations } from "./conversations";
 import { abandonTurn, beginTurn, track } from "./metrics";
 import { loadPlugin, unloadPlugin } from "./plugins";
-import { addUserMessage, applyServerEvent, markCancelRequested, setConnectionState, setSelectedModel, useStore } from "./store";
+import { addUserMessage, applyServerEvent, flushServerEvents, markCancelRequested, setConnectionState, setSelectedModel, useStore } from "./store";
 
 export function wire(): () => void {
   const offEvent = onEvent((e) => {
@@ -19,6 +19,13 @@ export function wire(): () => void {
         break;
       case "plugin_unloaded":
         unloadPlugin(e.name);
+        break;
+      case "model_list":
+        // The server starts every connection on its default model: switch it to
+        // the model this chat was using (the model belongs to the conversation).
+        applyServerEvent(e);
+        flushServerEvents();
+        applyConversationModel();
         break;
       default:
         applyServerEvent(e);
@@ -63,6 +70,7 @@ export function selectModel(model: string): void {
   if (!model || model === useStore.getState().selectedModel) return;
   if (!changeModel(model)) return;
   setSelectedModel(model);
+  setConversationModel(model);
 }
 
 export function stopTurn(): void {

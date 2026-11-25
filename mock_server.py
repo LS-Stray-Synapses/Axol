@@ -626,6 +626,43 @@ async def health() -> dict:
 
 app.include_router(auth_router(AUTH, on_new_user))
 
+MAX_STATE_BYTES = 50 * 1024 * 1024
+
+
+@app.get("/api/state/conversations")
+async def get_conversations(request: Request):
+    """The chat list and what's on screen in each chat (what the browser used to keep in
+    localStorage), stored in the person's own folder: users/<id>/conversations.json."""
+    user = AUTH.current_user(request)
+    if user is None:
+        return JSONResponse({"error": "not logged in"}, status_code=401)
+    path = space_for(user).root / "conversations.json"
+    return {"value": path.read_text(encoding="utf-8") if path.is_file() else None}
+
+
+@app.put("/api/state/conversations")
+async def put_conversations(request: Request):
+    if not origin_allowed(request.headers.get("origin"), SETTINGS.allowed_origins):
+        return JSONResponse({"error": "requests from other sites are refused"}, status_code=403)
+    user = AUTH.current_user(request)
+    if user is None:
+        return JSONResponse({"error": "not logged in"}, status_code=401)
+    body = await request.body()
+    if len(body) > MAX_STATE_BYTES:
+        return JSONResponse({"error": "too large"}, status_code=413)
+    try:
+        value = json.loads(body).get("value")
+    except Exception:
+        value = None
+    if not isinstance(value, str):
+        return JSONResponse({"error": "expected {\"value\": \"...\"}"}, status_code=400)
+    space = space_for(user)
+    space.ensure()
+    tmp = space.root / "conversations.json.tmp"
+    tmp.write_text(value, encoding="utf-8")
+    tmp.replace(space.root / "conversations.json")  # all or nothing, even if the harness stops mid-write
+    return {"ok": True}
+
 
 class SessionStaticFiles(StaticFiles):
     """Plugin files are code that runs in the page: only for logged-in people."""

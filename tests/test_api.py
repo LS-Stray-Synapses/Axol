@@ -241,3 +241,29 @@ def test_model_choice_belongs_to_the_socket(server):
         call(a, "debug.echo")  # a round trip, so the change has been handled
         with ws(client, token) as b:
             assert b.receive_json()["selected"] == "bonsai-2:27b"
+
+
+# --------------------------------------------------------------------------- chats stored on the server
+
+def test_saved_chats_belong_to_their_owner(server, maria):
+    _, client, _ = server
+    lenos, marias = login(client, "lenos"), login(client, "maria")
+
+    client.cookies.set("axol_session", lenos)
+    r = client.put("/api/state/conversations", json={"value": '{"mine": "lenos"}'}, headers=ORIGIN)
+    client.cookies.clear()
+
+    assert r.status_code == 200
+    assert get(client, "/api/state/conversations", lenos).json() == {"value": '{"mine": "lenos"}'}
+    assert get(client, "/api/state/conversations", marias).json() == {"value": None}
+
+
+def test_saved_chats_need_a_session_and_same_site(server):
+    _, client, _ = server
+    client.cookies.clear()
+
+    assert client.get("/api/state/conversations").status_code == 401
+    client.cookies.set("axol_session", login(client, "lenos"))
+    r = client.put("/api/state/conversations", json={"value": "{}"}, headers={"origin": "https://evil.example"})
+    client.cookies.clear()
+    assert r.status_code == 403

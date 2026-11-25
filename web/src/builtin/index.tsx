@@ -4,6 +4,8 @@
 
 import { useState } from "react";
 import type { Undo } from "../../plugin-api";
+import type { Role } from "../auth";
+import { AccountMenu } from "../components/AccountMenu";
 import { register } from "../slots";
 import { ChatsTab } from "./ChatsTab";
 import { MemoryTab } from "./MemoryTab";
@@ -26,7 +28,7 @@ function ThemeToggle() {
   );
 }
 
-export function registerBuiltins(): Undo {
+export function registerBuiltins(_role: Role = "user"): Undo {
   const undos = [
     register("sidebar.tabs", { id: "chats", title: "Chats", order: 0, render: ChatsTab }),
     register("sidebar.tabs", { id: "workspace", title: "Workspace", order: 25, render: WorkspaceTab }),
@@ -34,6 +36,7 @@ export function registerBuiltins(): Undo {
     register("sidebar.tabs", { id: "tools", title: "Tools", order: 20, render: ToolsTab }),
     register("sidebar.tabs", { id: "plugins", title: "Plugins", order: 30, render: PluginsTab }),
     register("header.actions", { id: "theme", order: 1000, render: ThemeToggle }),
+    register("header.actions", { id: "account", order: 1100, render: AccountMenu }),
   ];
   return () => undos.forEach((u) => u());
 }

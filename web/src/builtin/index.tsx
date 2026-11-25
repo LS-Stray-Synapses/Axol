@@ -9,6 +9,7 @@ import { AccountMenu } from "../components/AccountMenu";
 import { register } from "../slots";
 import { ChatsTab } from "./ChatsTab";
 import { MemoryTab } from "./MemoryTab";
+import { PeopleTab } from "./PeopleTab";
 import { PluginsTab } from "./PluginsTab";
 import { ToolsTab } from "./ToolsTab";
 import { WorkspaceTab } from "./WorkspaceTab";
@@ -28,7 +29,7 @@ function ThemeToggle() {
   );
 }
 
-export function registerBuiltins(_role: Role = "user"): Undo {
+export function registerBuiltins(role: Role = "user"): Undo {
   const undos = [
     register("sidebar.tabs", { id: "chats", title: "Chats", order: 0, render: ChatsTab }),
     register("sidebar.tabs", { id: "workspace", title: "Workspace", order: 25, render: WorkspaceTab }),
@@ -38,5 +39,7 @@ export function registerBuiltins(_role: Role = "user"): Undo {
     register("header.actions", { id: "theme", order: 1000, render: ThemeToggle }),
     register("header.actions", { id: "account", order: 1100, render: AccountMenu }),
   ];
+  // Admins also get People. (The server checks every people.* call anyway.)
+  if (role === "admin") undos.push(register("sidebar.tabs", { id: "people", title: "People", order: 40, render: PeopleTab }));
   return () => undos.forEach((u) => u());
 }

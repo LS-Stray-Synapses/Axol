@@ -267,3 +267,86 @@ def test_saved_chats_need_a_session_and_same_site(server):
     r = client.put("/api/state/conversations", json={"value": "{}"}, headers={"origin": "https://evil.example"})
     client.cookies.clear()
     assert r.status_code == 403
+
+
+# --------------------------------------------------------------------------- People (admins)
+
+def test_users_cannot_manage_people(server, maria):
+    _, client, _ = server
+    with ws(client, login(client, "maria")) as conn:
+        r = call(conn, "people.list")
+
+    assert r["ok"] is False and "only admins" in r["error"]
+
+
+def test_admin_invites_someone_and_the_link_works_once(server):
+    _, client, _ = server
+    with ws(client, login(client, "lenos")) as conn:
+        r = call(conn, "people.invite", {"username": "Nikos"})
+        people = call(conn, "people.list")["result"]
+    link = r["result"]["link"]
+    token = link.split("?invite=")[1]
+
+    assert link.startswith("http://localhost:5173/?invite=")  # the admin's own address
+    assert {"username": "nikos", "active": False} .items() <= next(p for p in people if p["username"] == "nikos").items()
+    first = client.post("/api/invite", json={"token": token, "password": PW}, headers=ORIGIN)
+    client.cookies.clear()
+    again = client.post("/api/invite", json={"token": token, "password": PW}, headers=ORIGIN)
+    assert first.status_code == 200 and first.json()["user"]["username"] == "nikos"
+    assert again.status_code == 400
+    login(client, "nikos")
+
+
+def test_disabling_someone_closes_their_open_tab(server):
+    ms, client, _ = server
+    eleni = ms.ACCOUNTS.create_user("eleni", PW, "user")
+    eleni_token, admin_token = login(client, "eleni"), login(client, "lenos")
+
+    with ws(client, eleni_token) as hers:
+        hers.receive_json()
+        with ws(client, admin_token) as admin:
+            assert call(admin, "people.disable", {"id": eleni.id})["ok"] is True
+        with pytest.raises(WebSocketDisconnect) as closed:
+            while True:
+                hers.receive_json()
+
+    assert closed.value.code == 4401
+    assert get(client, "/api/me", eleni_token).status_code == 401
+
+
+def test_a_demoted_admin_loses_admin_powers_at_once(server):
+    ms, client, _ = server
+    kostas = ms.ACCOUNTS.create_user("kostas", PW, "admin")
+    with ws(client, login(client, "kostas")) as his:
+        his.receive_json()
+        ms.ACCOUNTS.set_role(kostas.id, "user")
+        r = call(his, "people.list")
+
+    assert r["ok"] is False
+
+
+def test_the_last_admin_is_protected_with_a_readable_message(server):
+    ms, client, _ = server
+    for p in ms.ACCOUNTS.list_users():  # leave lenos as the only admin
+        if p["role"] == "admin" and p["username"] != "lenos":
+            ms.ACCOUNTS.set_role(p["id"], "user")
+    lenos = ms.ACCOUNTS.by_name("lenos")
+    with ws(client, login(client, "lenos")) as conn:
+        r = call(conn, "people.role", {"id": lenos.id, "role": "user"})
+
+    assert r["ok"] is False and "last admin" in r["error"]
+
+
+def test_deleting_someone_removes_their_data(server):
+    ms, client, tmp = server
+    temp = ms.ACCOUNTS.create_user("temp", PW, "user")
+    with ws(client, login(client, "temp")) as conn:
+        conn.receive_json()  # their folders now exist
+    assert (tmp / "workspace" / temp.id).is_dir()
+
+    with ws(client, login(client, "lenos")) as conn:
+        assert call(conn, "people.delete", {"id": temp.id})["ok"] is True
+
+    assert ms.ACCOUNTS.get(temp.id) is None
+    assert not (tmp / "workspace" / temp.id).exists()
+    assert not (tmp / "data" / "users" / temp.id).exists()

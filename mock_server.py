@@ -13,6 +13,7 @@ import asyncio
 import contextlib
 import json
 import random
+import shutil
 from pathlib import Path
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
@@ -470,6 +471,13 @@ OPERATION_ROLES = {
     "plugins.load": "user",
     "plugins.unload": "user",
     "sessions.delete": "user",
+    "people.list": "admin",
+    "people.invite": "admin",
+    "people.reset": "admin",
+    "people.disable": "admin",
+    "people.enable": "admin",
+    "people.delete": "admin",
+    "people.role": "admin",
     "debug.fail": "admin",
     "debug.plugin_errors": "admin",
     "debug.echo": "admin",
@@ -515,6 +523,9 @@ async def operation(t: Turn, name: str, args: dict):
     if name == "sessions.delete":
         return t.space.sessions.delete(str(args.get("id", "")))
 
+    if name.startswith("people."):
+        return await people_operation(t, name, args)
+
     if name == "debug.fail":
         raise RuntimeError("this operation always fails (on purpose)")
 
@@ -525,6 +536,77 @@ async def operation(t: Turn, name: str, args: dict):
         return args
 
     raise KeyError(f"unknown operation '{name}'")
+
+# ---------------------------------------------------------------------------
+# People (admins only, checked in operation())
+# ---------------------------------------------------------------------------
+
+
+async def disconnect_user(user_id: str) -> None:
+    """Close every open tab of this person right away (code 4401 = logged out)."""
+    for other in [c for c in CLIENTS if c.user.id == user_id]:
+        if other.task and not other.task.done():
+            other.task.cancel()
+        with contextlib.suppress(Exception):
+            await other.ws.close(code=4401)
+        CLIENTS.discard(other)
+
+
+def link_for(t: Turn, kind: str, token: str) -> str:
+    # The admin's own address (they pass the link on); the public URL if unknown.
+    base = t.ws.headers.get("origin") or SETTINGS.public_url
+    return f"{base.rstrip('/')}/?{kind}={token}"
+
+
+def known_user(args: dict) -> User:
+    user = ACCOUNTS.get(str(args.get("id", "")))
+    if user is None:
+        raise ValueError("no such person")
+    return user
+
+
+async def people_operation(t: Turn, name: str, args: dict):
+    if name == "people.list":
+        online = {c.user.id for c in CLIENTS}
+        return [p | {"online": p["id"] in online, "you": p["id"] == t.user.id} for p in ACCOUNTS.list_users()]
+
+    if name == "people.invite":
+        role = str(args.get("role", "user"))
+        user = ACCOUNTS.create_user(str(args.get("username", "")), None, role)
+        print(f"  [accounts] {t.user.username} invited {user.username} ({role})")
+        return {"username": user.username, "link": link_for(t, "invite", ACCOUNTS.create_invite(user.id, "join"))}
+
+    user = known_user(args)
+    if name == "people.reset":
+        purpose = "reset" if next(p for p in ACCOUNTS.list_users() if p["id"] == user.id)["active"] else "join"
+        return {"username": user.username, "link": link_for(t, "invite", ACCOUNTS.create_invite(user.id, purpose))}
+
+    if name == "people.disable":
+        ACCOUNTS.set_disabled(user.id, True)  # ends their sessions
+        await disconnect_user(user.id)
+        print(f"  [accounts] {t.user.username} disabled {user.username}")
+        return True
+
+    if name == "people.enable":
+        ACCOUNTS.set_disabled(user.id, False)
+        return True
+
+    if name == "people.role":
+        ACCOUNTS.set_role(user.id, str(args.get("role", "")))
+        print(f"  [accounts] {t.user.username} made {user.username} {args.get('role')}")
+        return True
+
+    if name == "people.delete":
+        ACCOUNTS.delete_user(user.id)  # refuses the last admin before anything else happens
+        await disconnect_user(user.id)
+        space = space_for(user)
+        shutil.rmtree(space.root, ignore_errors=True)
+        shutil.rmtree(space.workspace, ignore_errors=True)
+        print(f"  [accounts] {t.user.username} deleted {user.username} and their data")
+        return True
+
+    raise KeyError(f"unknown operation '{name}'")
+
 
 # ---------------------------------------------------------------------------
 # The socket
@@ -565,9 +647,11 @@ async def ws_endpoint(ws: WebSocket):
             except json.JSONDecodeError:
                 continue
             kind = msg.get("type") if isinstance(msg, dict) else None
-            if ACCOUNTS.session_user(t.token) is None:  # logged out, expired or disabled meanwhile
+            current = ACCOUNTS.session_user(t.token)
+            if current is None:  # logged out, expired or disabled meanwhile
                 await ws.close(code=4401)
                 break
+            t.user = current  # a role change counts from the next message
 
             if kind == "user_message":
                 if t.task and not t.task.done():

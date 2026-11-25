@@ -383,3 +383,34 @@ def test_debug_operations_are_for_admins(server, maria):
         r = call(conn, "debug.echo", {"x": 1})
 
     assert r["ok"] is False and "only admins" in r["error"]
+
+
+# --------------------------------------------------------------------------- found while proving it (Task 8)
+
+def test_request_log_hides_link_tokens(server):
+    import logging
+
+    ms, _, _ = server
+    record = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+                               ("10.0.0.1:1", "GET", "/?invite=SECRET123&x=1", "1.1", 200), None)
+
+    ms.RedactLinkTokens().filter(record)
+
+    assert "SECRET123" not in record.getMessage()
+    assert "invite=…" in record.getMessage()
+
+
+def test_one_persons_typos_dont_lock_out_everyone(server):
+    # Behind the container's port forwarding every request seems to come from the
+    # same gateway address, so the per-address limit must not act like a global one.
+    ms, client, _ = server
+    ms.LIMITER._failures.clear()
+    ms.ACCOUNTS.create_user("typist", PW, "user")
+    for _ in range(6):
+        client.post("/api/login", json={"username": "typist", "password": "wrong password!"}, headers=ORIGIN)
+
+    r = client.post("/api/login", json={"username": "lenos", "password": PW}, headers=ORIGIN)
+    client.cookies.clear()
+
+    assert r.status_code == 200
+    ms.LIMITER._failures.clear()

@@ -18,6 +18,8 @@ Every POST checks the Origin header (as /ws does), and the cookie is HttpOnly
 and SameSite=Strict, so another website can't sign in or out on your behalf.
 """
 
+import logging
+import re
 from typing import Callable
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -29,12 +31,28 @@ from .origins import origin_allowed
 from .ratelimit import LoginLimiter
 
 COOKIE = "axol_session"
+# Per client address: many people can share one address (the container network's
+# gateway), so this only slows down someone trying many usernames.
+ADDRESS_FREE_FAILURES = 50
+
+
+class RedactLinkTokens(logging.Filter):
+    """Keep one-time link tokens (?setup=, ?invite=) out of the request log."""
+
+    _TOKEN = re.compile(r"\b(setup|invite)=[^&\s]+")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(self._TOKEN.sub(r"\1=…", a) if isinstance(a, str) else a for a in record.args)
+        return True
 
 
 class Auth:
-    def __init__(self, accounts: Accounts, limiter: LoginLimiter, allowed_origins: tuple[str, ...]):
+    def __init__(self, accounts: Accounts, limiter: LoginLimiter, allowed_origins: tuple[str, ...],
+                 address_limiter: LoginLimiter | None = None):
         self.accounts = accounts
-        self.limiter = limiter
+        self.limiter = limiter  # per username
+        self.address_limiter = address_limiter or LoginLimiter(free=ADDRESS_FREE_FAILURES)
         self.allowed_origins = allowed_origins
 
     def token(self, conn: HTTPConnection) -> str | None:
@@ -116,16 +134,15 @@ def router(auth: Auth, on_new_user: Callable[[User, bool], None]) -> APIRouter:
         except ValueError:
             name_key = "user:" + username.strip().lower()[:64]
         addr_key = "addr:" + (request.client.host if request.client else "?")
-        wait = max(auth.limiter.check(name_key), auth.limiter.check(addr_key))
+        wait = max(auth.limiter.check(name_key), auth.address_limiter.check(addr_key))
         if wait > 0:
             return _error(429, f"too many attempts: try again in {int(wait) + 1} seconds", retry_after=int(wait) + 1)
         user = auth.accounts.check_password(username, password)
         if user is None:
             auth.limiter.failure(name_key)
-            auth.limiter.failure(addr_key)
+            auth.address_limiter.failure(addr_key)
             return _error(401, "wrong username or password")
         auth.limiter.success(name_key)
-        auth.limiter.success(addr_key)
         return welcome(request, user)
 
     @api.post("/logout")

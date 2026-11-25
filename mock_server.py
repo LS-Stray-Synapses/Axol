@@ -12,6 +12,7 @@ Run it:
 import asyncio
 import contextlib
 import json
+import logging
 import random
 import shutil
 from pathlib import Path
@@ -30,7 +31,7 @@ from modules.paths import confined
 from modules.model_status import UNREACHABLE, classify_health, health_url, probe
 from modules.accounts import Accounts, User
 from modules.ratelimit import LoginLimiter
-from modules.auth import Auth, router as auth_router
+from modules.auth import Auth, RedactLinkTokens, router as auth_router
 from modules.userspace import UserSpace, migrate_legacy
 
 SETTINGS = load_settings()
@@ -47,6 +48,7 @@ DIST_DIR = ROOT / "web" / "dist"
 ACCOUNTS = Accounts(SETTINGS.data_dir / "axol.db")
 LIMITER = LoginLimiter()
 AUTH = Auth(ACCOUNTS, LIMITER, SETTINGS.allowed_origins)
+logging.getLogger("uvicorn.access").addFilter(RedactLinkTokens())  # no invite tokens in the log
 
 
 def space_for(user: User) -> UserSpace:

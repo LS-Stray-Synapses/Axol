@@ -15,7 +15,8 @@ import json
 import random
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from modules import LocalTools, MCPTools, ModelConfig, Agent
@@ -26,16 +27,38 @@ from modules.settings import load_settings
 from modules.origins import origin_allowed
 from modules.paths import confined
 from modules.model_status import UNREACHABLE, classify_health, health_url, probe
+from modules.accounts import Accounts, User
+from modules.ratelimit import LoginLimiter
+from modules.auth import Auth, router as auth_router
+from modules.userspace import UserSpace, migrate_legacy
 
 SETTINGS = load_settings()
 
 ROOT = Path(__file__).parent
 WORKSPACE = SETTINGS.workspace_dir
-MEMORY_FILE = SETTINGS.data_dir / "memory.md"
+MEMORY_FILE = SETTINGS.data_dir / "memory.md"  # before accounts; moved to the first admin (userspace.py)
 MCP_CONFIG = SETTINGS.mcp_config
 PLUGINS_DIR = ROOT / "plugins"
 DIST_DIR = ROOT / "web" / "dist"
-SESSIONS = SessionStore(SETTINGS.data_dir / "sessions")
+
+# Accounts (project 2): every socket, operation and plugin file needs a session.
+# Each person's memory, chats and files live in their own UserSpace.
+ACCOUNTS = Accounts(SETTINGS.data_dir / "axol.db")
+LIMITER = LoginLimiter()
+AUTH = Auth(ACCOUNTS, LIMITER, SETTINGS.allowed_origins)
+
+
+def space_for(user: User) -> UserSpace:
+    return UserSpace(SETTINGS.data_dir, WORKSPACE, user.id)
+
+
+def on_new_user(user: User, first_admin: bool) -> None:
+    space = space_for(user)
+    space.ensure()
+    if first_admin:
+        moved = migrate_legacy(SETTINGS.data_dir, WORKSPACE, space)
+        if moved:
+            print(f"  [accounts] moved the earlier single-user data to {user.username}: {', '.join(moved)}")
 
 WORKSPACE.mkdir(exist_ok=True, parents=True)
 
@@ -71,17 +94,16 @@ has no long-term value.
 
 
 def build_agent() -> Agent:
-    mcp_tools = MCPTools(config_path=MCP_CONFIG)
-    local_tools = LocalTools(workspace=WORKSPACE, memory_file=MEMORY_FILE)
-
-    messages = [{"role": "system", "content": SYSTEM_PROMPT.format(memory=local_tools.load_memory())}]
-    
+    # One agent for everyone, but nothing per-person lives in it: each turn passes
+    # that person's tools and model (run_turn). The local_tools here are only the
+    # agent's fallback, pointed at an empty folder so they can't reach anyone's data.
+    nobody = SETTINGS.data_dir / "users" / "_none"
     return Agent(
-        local_tools=local_tools,
-        mcp_tools=mcp_tools, 
-        models=MODELS, 
-        model_name="bonsai-2:27b", 
-        messages=messages
+        local_tools=LocalTools(workspace=nobody, memory_file=nobody / "memory.md"),
+        mcp_tools=MCPTools(config_path=MCP_CONFIG),
+        models=MODELS,
+        model_name=LLAMA_MODEL,
+        messages=[],
     )
 
 # Every connected browser, so a change in the model's readiness reaches all of them.
@@ -117,6 +139,10 @@ async def lifespan(app: FastAPI):
         app.state.local_tools = app.state.agent.local_tools
         app.state.mcp_tools = app.state.agent.mcp_tools
         await app.state.mcp_tools.connect_mcp(app.state.exit_stack)
+        token = ACCOUNTS.setup_token()  # None once anyone has an account
+        if token:
+            print(f"  [accounts] no accounts yet. Create the first admin (link works once, for 24 h):")
+            print(f"  [accounts] setup link: {SETTINGS.public_url}/?setup={token}")
         yield
     finally:
         watcher.cancel()
@@ -145,8 +171,12 @@ app = FastAPI(lifespan=lifespan)
 class Turn:
     """Per-connection state: the running scenario and approvals it waits on."""
 
-    def __init__(self, ws: WebSocket):
+    def __init__(self, ws: WebSocket, user: User, token: str, model_name: str):
         self.ws = ws
+        self.user = user
+        self.token = token  # re-checked on every message: a revoked session stops at once
+        self.space = space_for(user)
+        self.model_name = model_name  # this connection's (conversation's) model, not everyone's
         self.task: asyncio.Task | None = None
         self.approvals: dict[str, asyncio.Future[bool]] = {}
         self.plugin_errors: list[dict] = []
@@ -375,16 +405,17 @@ async def run_turn(t: Turn, text: str, conversation_id: str | None = None) -> No
     await t.send({"type": "status", "state": "running"})
     history: list[dict] | None = None
     logged = 0
+    sessions = t.space.sessions  # this person's chats only, whatever id the browser sends
     try:
         agent = app.state.agent
-        if conversation_id is not None:
-            if not SESSIONS.valid(conversation_id):
-                raise ValueError(f"invalid conversation id {conversation_id!r}")
-            # Fresh system prompt each turn, so memory saved in any chat reaches every chat.
-            system = {"role": "system", "content": SYSTEM_PROMPT.format(memory=app.state.local_tools.load_memory())}
-            history = [system, *SESSIONS.load(conversation_id)]
-            logged = len(history)
-        async for event in agent.run_agent(text, history):
+        if conversation_id is None or not sessions.valid(conversation_id):
+            raise ValueError(f"invalid conversation id {conversation_id!r}")
+        tools = t.space.tools(source=f"chat {conversation_id}")
+        # Fresh system prompt each turn, so memory saved in any chat reaches every chat.
+        system = {"role": "system", "content": SYSTEM_PROMPT.format(memory=tools.load_memory())}
+        history = [system, *sessions.load(conversation_id)]
+        logged = len(history)
+        async for event in agent.run_agent(text, history, model_name=t.model_name, tools=tools):
             await t.send(event)
     except asyncio.CancelledError:
         with contextlib.suppress(Exception):
@@ -395,7 +426,7 @@ async def run_turn(t: Turn, text: str, conversation_id: str | None = None) -> No
     finally:
         if history is not None and conversation_id is not None:
             try:
-                SESSIONS.append(conversation_id, history[logged:])
+                sessions.append(conversation_id, history[logged:])
             except Exception as e:
                 print(f"  [sessions] could not save {conversation_id}: {e!r}")
         with contextlib.suppress(Exception):
@@ -428,18 +459,41 @@ def available_plugins() -> list[str]:
     return sorted(p.parent.name for p in PLUGINS_DIR.glob("*/ui.js") if not p.parent.name.startswith(("_", ".")))
 
 
+# Who may call each operation. The check runs here, once, before the operation:
+# the UI hiding a button is only cosmetic. Anything not listed doesn't exist.
+OPERATION_ROLES = {
+    "memory.read": "user",
+    "tools.list": "user",
+    "workspace.list": "user",
+    "workspace.read": "user",
+    "plugins.list": "user",
+    "plugins.load": "user",
+    "plugins.unload": "user",
+    "sessions.delete": "user",
+    "debug.fail": "admin",
+    "debug.plugin_errors": "admin",
+    "debug.echo": "admin",
+}
+
+
 async def operation(t: Turn, name: str, args: dict):
+    needed = OPERATION_ROLES.get(name)
+    if needed is None:
+        raise KeyError(f"unknown operation '{name}'")
+    if needed == "admin" and t.user.role != "admin":
+        raise PermissionError("forbidden: only admins can do that")
+
     if name == "memory.read":
-        return app.state.local_tools.load_memory()
+        return t.space.tools().load_memory()
 
     if name == "tools.list":
-        return app.state.agent.all_tool_schemas()
-    
+        return app.state.agent.all_tool_schemas(t.space.tools())
+
     if name == "workspace.list":
-        return workspace_snapshot(WORKSPACE)
+        return workspace_snapshot(t.space.workspace)
 
     if name == "workspace.read":
-        path = confined(WORKSPACE, str(args.get("path", "")))
+        path = confined(t.space.workspace, str(args.get("path", "")))
         if not path.exists() or not path.is_file():
             return None
         return path.read_text()
@@ -459,7 +513,7 @@ async def operation(t: Turn, name: str, args: dict):
         return True
 
     if name == "sessions.delete":
-        return SESSIONS.delete(str(args.get("id", "")))
+        return t.space.sessions.delete(str(args.get("id", "")))
 
     if name == "debug.fail":
         raise RuntimeError("this operation always fails (on purpose)")
@@ -485,18 +539,23 @@ async def ws_endpoint(ws: WebSocket):
         print(f"  [ws] refused connection from origin {origin!r}")
         await ws.close(code=1008)  # policy violation
         return
+    # And refuse anyone without a session (modules/auth.py).
+    user = AUTH.current_user(ws)
+    if user is None:
+        await ws.close(code=1008)
+        return
     await ws.accept()
 
+    t = Turn(ws, user, AUTH.token(ws), app.state.agent.model_name)
+    t.space.ensure()
     await ws.send_json({
         "type": "model_list",
         "models": [
             {"name": name, "label": cfg.model}
             for name, cfg in app.state.agent.models.items()
         ],
-        "selected": app.state.agent.model_name
+        "selected": t.model_name,
     })
-    
-    t = Turn(ws)
     await t.send(model_status_event())
     CLIENTS.add(t)
     try:
@@ -506,6 +565,9 @@ async def ws_endpoint(ws: WebSocket):
             except json.JSONDecodeError:
                 continue
             kind = msg.get("type") if isinstance(msg, dict) else None
+            if ACCOUNTS.session_user(t.token) is None:  # logged out, expired or disabled meanwhile
+                await ws.close(code=4401)
+                break
 
             if kind == "user_message":
                 if t.task and not t.task.done():
@@ -516,13 +578,11 @@ async def ws_endpoint(ws: WebSocket):
                 )
 
             elif kind == "model_change":
+                # Only this connection (the conversation open in it) changes model.
                 selected_model_name = str(msg.get("model"))
                 if selected_model_name in app.state.agent.models:
-                    previous_model = app.state.agent.model_name
-                    if previous_model != selected_model_name:
-                        app.state.agent.model_name = selected_model_name
-                        print(f"[model switch] {previous_model} -> {app.state.agent.models[selected_model_name].model}")
-                        
+                    t.model_name = selected_model_name
+
             elif kind == "approval_reply":
                 future = t.approvals.get(msg.get("id"))
                 if future and not future.done():
@@ -564,8 +624,21 @@ async def health() -> dict:
     return {"ok": True}
 
 
+app.include_router(auth_router(AUTH, on_new_user))
+
+
+class SessionStaticFiles(StaticFiles):
+    """Plugin files are code that runs in the page: only for logged-in people."""
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and AUTH.current_user(Request(scope)) is None:
+            await JSONResponse({"error": "not logged in"}, status_code=401)(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)
+
+
 # Plugins: plain JS files the browser import()s.
-app.mount("/plugins", StaticFiles(directory=PLUGINS_DIR), name="plugins")
+app.mount("/plugins", SessionStaticFiles(directory=PLUGINS_DIR), name="plugins")
 
 # The built UI (npm run build). Mounted last so /ws and /plugins win.
 if DIST_DIR.is_dir():

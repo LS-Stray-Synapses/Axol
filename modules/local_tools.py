@@ -1,3 +1,4 @@
+import datetime
 from pathlib import Path
 
 from .paths import PathError, confined
@@ -6,6 +7,7 @@ class LocalTools():
     def __init__(self, workspace:Path, memory_file:Path):
         self.workspace = workspace
         self.memory_file = memory_file
+        self.source = ""  # where a saved memory came from, e.g. "chat c-123" (set per turn)
 
     def load_memory(self) -> str:
         if self.memory_file.is_file():
@@ -13,8 +15,11 @@ class LocalTools():
         return "(nothing saved yet)"
     
     def save_memory(self, fact: str) -> str:
+        # Every fact records when and where it was saved, so a strange one can be traced.
+        origin = f"saved {datetime.date.today().isoformat()}" + (f", {self.source}" if self.source else "")
+        self.memory_file.parent.mkdir(parents=True, exist_ok=True)
         with self.memory_file.open("a", encoding="utf-8") as f:
-            f.write(f"- {fact}\n")
+            f.write(f"- {fact} ({origin})\n")
         return f"saved: {fact}"
     
     def list_files(self) -> str:

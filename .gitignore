@@ -34,6 +34,10 @@ sessions/
 # (~/Axol-workspace, ~/.local/share/axol), but never commit them here either.
 workspace/
 memory.md
+# Accounts and per-user data in dev mode (modules/accounts.py, modules/userspace.py)
+axol.db
+axol.db-*
+users/
 
 # Plan-execution scratch (superpowers ledgers)
 .superpowers/

@@ -30,16 +30,22 @@ def client(tmp_path_factory):
         mock_server = importlib.reload(mock_server)  # read the settings above
 
         with TestClient(mock_server.app) as c:
+            # The socket needs a session too (accounts, project 2).
+            mock_server.ACCOUNTS.create_user("tester", "correct horse battery", "admin")
+            r = c.post("/api/login", json={"username": "tester", "password": "correct horse battery"},
+                       headers={"origin": "http://localhost:5173"})
+            c.session_cookie = {"cookie": f"axol_session={r.cookies['axol_session']}"}
+            c.cookies.clear()
             yield c
 
 
 def test_own_ui_can_connect(client):
-    with client.websocket_connect("/ws", headers={"origin": "http://localhost:5173"}) as ws:
+    with client.websocket_connect("/ws", headers={"origin": "http://localhost:5173"} | client.session_cookie) as ws:
         assert ws.receive_json()["type"] == "model_list"
 
 
 def test_connect_tells_the_model_status(client):
-    with client.websocket_connect("/ws", headers={"origin": "http://localhost:5173"}) as ws:
+    with client.websocket_connect("/ws", headers={"origin": "http://localhost:5173"} | client.session_cookie) as ws:
         ws.receive_json()  # model_list
         status = ws.receive_json()
 
@@ -58,7 +64,7 @@ def test_health_endpoint(client):
 
 def test_other_website_is_refused(client):
     with pytest.raises(WebSocketDisconnect) as refused:
-        with client.websocket_connect("/ws", headers={"origin": "https://evil.example"}) as ws:
+        with client.websocket_connect("/ws", headers={"origin": "https://evil.example"} | client.session_cookie) as ws:
             ws.receive_json()
 
     assert refused.value.code == 1008  # "policy violation"

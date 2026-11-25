@@ -11,11 +11,14 @@ class Agent():
         self.models = models
         self.messages = messages if messages is not None else []
 
-    def  all_tool_schemas(self) -> list[dict]:
-        return self.local_tools.tool_schemas() + self.mcp_tools.schemas()
+    # `tools` is the turn's own LocalTools (one person's workspace and memory, see
+    # modules/userspace.py). The shared self.local_tools is only the fallback.
 
-    async def call_tool(self, name: str, args: dict) -> str:
-        local_registry = self.local_tools.tool_registry()
+    def all_tool_schemas(self, tools=None) -> list[dict]:
+        return (tools or self.local_tools).tool_schemas() + self.mcp_tools.schemas()
+
+    async def call_tool(self, name: str, args: dict, tools=None) -> str:
+        local_registry = (tools or self.local_tools).tool_registry()
         if name in local_registry:
             result = local_registry[name](**args)
 
@@ -28,12 +31,14 @@ class Agent():
             return "\n".join(c.text for c in result.content if hasattr(c, "text"))
         return f"error: unknown tool {name}"
 
-    async def run_agent(self, user_message: str, messages: list[dict] | None = None):
+    async def run_agent(self, user_message: str, messages: list[dict] | None = None,
+                        model_name: str | None = None, tools=None):
         """Run one turn. `messages` is the conversation's history (system prompt
-        first); it is appended to in place. Without it, the shared self.messages
-        is used, as before conversations existed."""
+        first); it is appended to in place. `model_name` and `tools` belong to the
+        turn (the person and their conversation); without them the agent's own
+        defaults are used."""
         history = messages if messages is not None else self.messages
-        cfg = self.models[self.model_name]
+        cfg = self.models[model_name or self.model_name]
         client = AsyncOpenAI(base_url=cfg.host, api_key=cfg.api_key)
         history.append({"role": "user", "content": user_message})
 
@@ -46,7 +51,7 @@ class Agent():
                 stream = await client.chat.completions.create(
                     model=cfg.model,
                     messages=history,
-                    tools=self.all_tool_schemas(),
+                    tools=self.all_tool_schemas(tools),
                     stream=True,
                     reasoning_effort="xhigh"
                 )
@@ -116,7 +121,7 @@ class Agent():
                     yield {"type": "tool_call", "id": frontend_id, "name": name, "args": args}
 
                     try:
-                        result = await self.call_tool(name, args)
+                        result = await self.call_tool(name, args, tools)
                         is_error = False
                     except Exception as error:
                         result = str(error)

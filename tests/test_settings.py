@@ -11,6 +11,7 @@ AXOL_VARS = [
     "AXOL_WORKSPACE_DIR",
     "AXOL_MCP_CONFIG",
     "AXOL_ALLOWED_ORIGINS",
+    "AXOL_PUBLIC_URL",
 ]
 
 FAKE_VALUES = {
@@ -20,6 +21,7 @@ FAKE_VALUES = {
     "AXOL_WORKSPACE_DIR": "/fake/workspace",
     "AXOL_MCP_CONFIG": "/fake/config",
     "AXOL_ALLOWED_ORIGINS": "http://fake-ui:1",
+    "AXOL_PUBLIC_URL": "http://fake-public:2",
 }
 
 
@@ -40,6 +42,7 @@ def test_defaults_match_today(monkeypatch):
         "http://localhost:8000",
         "http://127.0.0.1:8000",
     )
+    assert settings.public_url == "http://localhost:5173"  # where people open the UI (dev)
 
 
 def test_empty_ollama_disables_it(monkeypatch):
@@ -70,6 +73,7 @@ def test_env_overrides(monkeypatch):
     assert settings.workspace_dir == Path(FAKE_VALUES["AXOL_WORKSPACE_DIR"])
     assert settings.mcp_config == Path(FAKE_VALUES["AXOL_MCP_CONFIG"])
     assert settings.allowed_origins == (FAKE_VALUES["AXOL_ALLOWED_ORIGINS"],)
+    assert settings.public_url == FAKE_VALUES["AXOL_PUBLIC_URL"]
 
 
 def test_origins_are_a_comma_separated_list(monkeypatch):
@@ -78,3 +82,9 @@ def test_origins_are_a_comma_separated_list(monkeypatch):
     settings = load_settings()
 
     assert settings.allowed_origins == ("http://a:1", "http://b:2")
+
+
+def test_public_url_override(monkeypatch):
+    monkeypatch.setenv("AXOL_PUBLIC_URL", "http://127.0.0.1:8001/")
+
+    assert load_settings().public_url == "http://127.0.0.1:8001"

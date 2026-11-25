@@ -24,3 +24,14 @@ def test_write_creates_folders_inside_the_workspace(tmp_path):
     assert tools.write_file("notes/today.md", "hi") == "wrote notes/today.md"
     assert (ws / "notes" / "today.md").read_text() == "hi"
     assert tools.read_file("notes/today.md") == "hi"
+
+
+def test_saved_memory_records_where_it_came_from(tmp_path):
+    tools, _ = make(tmp_path)
+    tools.source = "chat c-123"
+
+    tools.save_memory("likes green")
+
+    line = (tmp_path / "memory.md").read_text().strip()
+    assert line.startswith("- likes green (saved ")
+    assert line.endswith(", chat c-123)")

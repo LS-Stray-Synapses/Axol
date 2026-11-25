@@ -62,6 +62,7 @@ services:
     environment:
       AXOL_LLAMA_URL: http://axol-llama:8080/v1
       AXOL_ALLOWED_ORIGINS: http://127.0.0.1:${AXOL_PORT:-8000},http://localhost:${AXOL_PORT:-8000}
+      AXOL_PUBLIC_URL: http://127.0.0.1:${AXOL_PORT:-8000}   # the first-admin link points here
     volumes:
       - ${AXOL_DATA_PATH:?run ./axol setup first}:/data             # chats, memory
       - ${AXOL_WORKSPACE_PATH:?run ./axol setup first}:/workspace   # your files

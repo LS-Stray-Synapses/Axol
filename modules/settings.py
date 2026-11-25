@@ -21,6 +21,7 @@ class Settings:
     workspace_dir: Path
     mcp_config: Path
     allowed_origins: tuple[str, ...]
+    public_url: str
 
 
 def load_settings() -> Settings:
@@ -33,6 +34,8 @@ def load_settings() -> Settings:
         workspace_dir=Path(os.environ.get("AXOL_WORKSPACE_DIR", REPO_ROOT / "workspace")),
         mcp_config=Path(os.environ.get("AXOL_MCP_CONFIG", REPO_ROOT / "mcp_server.json")),
         allowed_origins=_origins(os.environ.get("AXOL_ALLOWED_ORIGINS")),
+        # Where people open the UI: the setup link printed at first start points here.
+        public_url=os.environ.get("AXOL_PUBLIC_URL", "http://localhost:5173").rstrip("/"),
     )
 
 

@@ -23,8 +23,8 @@ flowchart LR
     T --> C --> U --> S --> A
     classDef done stroke:#5cb85c,stroke-width:3px
     classDef here stroke:#e8a33d,stroke-width:3px
-    class C done
-    class U here
+    class C,U done
+    class S here
 ```
 
 *Green: done. Orange: next.* What we defend against today is in the [Threat Model](Threat%20Model.md).
@@ -157,14 +157,14 @@ flowchart TB
 | # | Project | What you get |
 |---|---|---|
 | 1 | **Containers** ✅ *done*, see [Containers](Containers.md) | Axol runs in two locked boxes, with your data safe outside them |
-| 2 | **People and logins** ← *next* | you and Stefanos, each with your own space |
-| 3 | Job sandboxes | every job in its own clean room, with undo |
+| 2 | **People and logins** ✅ *done*, see [Accounts](Accounts.md) | you and Stefanos, each with your own space |
+| 3 | **Job sandboxes** ← *next* | every job in its own clean room, with undo |
 | 4 | GPU server | Axol picks and swaps models, and later runs several at once |
 | 5 | Watchdog and recovery | stuck jobs get caught, crashed jobs resume, backups exist |
 | 6 | Safe self-improvement | Axol gets better at your tasks, and never less safe |
 | 7 | The app | click an icon and it just works, on your machine or connected to a server |
 
 > [!warning] Not yet true
-> This note describes where we're going. Today Axol runs in locked containers ([Containers](Containers.md)), but it has no logins yet, and every chat reaches the same files. The road above is how we get from here to there.
+> This note describes where we're going. Today Axol runs in locked containers ([Containers](Containers.md)) with accounts and a space per person ([Accounts](Accounts.md)). Job sandboxes, the GPU server, self-improvement and the app are still ahead. The road above is how we get from here to there.
 
 Back to [Overview](Overview.md)

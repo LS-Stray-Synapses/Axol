@@ -104,11 +104,12 @@ sudo apt install podman podman-compose git
 git clone https://github.com/LS-Stray-Synapses/Axol.git && cd Axol
 ./axol setup        # checks the machine, asks a few questions (Enter = default),
                     # writes .env, offers to download the model (7.2 GB, checked)
-./axol start        # → http://127.0.0.1:8000   (first time: builds the images, ~10 min)
+./axol start        # → http://127.0.0.1:8000   (first time: builds the images, ~10 min,
+                    #   then prints a one-time link to create the first admin account)
 ./axol autostart on # optional, for a server: start Axol whenever it boots
 ```
 
-Day to day: `./axol status`, `logs`, `stop`, `doctor`. To get new versions: `./axol update` (pulls the code and rebuilds only what changed; your data isn't touched). How it works and why: [docs/Architecture/Containers.md](docs/Architecture/Containers.md).
+Everyone logs in. Admins invite people from the **People** tab ([how accounts work](docs/Architecture/Accounts.md)). Day to day: `./axol status`, `logs`, `stop`, `doctor`. To get new versions: `./axol update` (pulls the code and rebuilds only what changed; your data isn't touched). How it works and why: [docs/Architecture/Containers.md](docs/Architecture/Containers.md).
 
 ### Run it for development (three terminals, from the repo root)
 
@@ -120,7 +121,7 @@ llama-server -m ~/Models/Bonsai-27B/Ternary-Bonsai-2-27B-PQ2_0.gguf \
 cd web && npm run dev                                     # UI → http://localhost:5173
 ```
 
-Settings come from `AXOL_*` environment variables, with defaults for this setup (`modules/settings.py`).
+Settings come from `AXOL_*` environment variables, with defaults for this setup (`modules/settings.py`). Accounts are required in development too: the first `uvicorn` start prints a setup link (`http://localhost:5173/?setup=…`).
 
 Select an available model in the composer and send a message. Thinking, answer text, tool calls, and tool results stream through the browser event contract.
 

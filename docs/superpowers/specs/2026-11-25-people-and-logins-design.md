@@ -1,10 +1,12 @@
 ---
-status: draft
+status: done
 date: 2026-11-25
 owner: Lenos
 tags: [design, security]
 ---
 # Project 2: people and logins (design)
+
+> **Done 2026-11-25.** How it turned out, and what was proven: [Accounts](../../Architecture/Accounts.md), [ADR-0006](../../Decisions/ADR-0006-accounts.md). Changes from this design: chats are saved as one JSON file per person rather than rows; the per-address login limit is 50, not 5; invite links use the admin's own address.
 
 > Part of [the security roadmap](2026-11-23-containerization-security-design.md) (project 2). The simple version is in [Secure Axol](../../Architecture/Secure%20Axol.md).
 

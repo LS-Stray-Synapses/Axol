@@ -280,7 +280,7 @@ What you have when it's done: `docker compose up` (later the app) starts Axol in
 ### Project 1b: Easy anywhere ✅ done 2026-11-25
 `./axol` (setup, doctor, start, stop, status, logs, rebuild, autostart). It checks the machine, writes `.env` per machine (folders, port, GPU, CUDA architecture detected, context size), pins Podman storage when a snap moves it, and starts Axol at boot through a systemd user service with lingering. Proven on the laptop; the RTX 5080 server (same `sm_120` architecture, 16 GB) is the next install.
 
-### Project 2: People and permissions
+### Project 2: People and permissions ✅ done 2026-11-25 (see [Accounts](../../Architecture/Accounts.md), [ADR-0006](../../Decisions/ADR-0006-accounts.md))
 **An account is always required, even for one person on one machine (Lenos, 2026-11-25).** There's no login-free local mode, so nobody can expose Axol without a lock by accident, and the same code path runs everywhere. Admin-created accounts (no sign-up page). The first admin is created during setup. login with a proven library, a cookie session over the VPN. Per-user folders for workspace, memory and conversations. Conversations stored server-side and tied to a user (ADR-0004 follow-up). Model choice belongs to the conversation, not the process. Roles: admin and user. The data model has owner + members ready for sharing. The harness is published on the VPN interface only. Login rate limits and session expiry. **Gate: no second user until the file tools are confined to the user's own folder** (the `../` hole in `local_tools.py`), because before project 3 every user's tools still run in one harness. Memory per user, with a source on every entry. Logs visible per user, with retention.
 
 ### Project 3: Job sandboxes

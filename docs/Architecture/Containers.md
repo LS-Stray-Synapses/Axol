@@ -59,9 +59,9 @@ After `start`, the UI says *"Waking the model…"* for a few seconds. Both conta
 
 **Developing** stays as before: llama.cpp, `uvicorn --reload` and `npm run dev` in three terminals (see the README). Containers are how Axol *runs*, not how you edit it.
 
-### Using it from another machine, until logins exist
+### Using it from another machine
 
-Axol has no logins yet (project 2), so it only listens on the machine it runs on (`127.0.0.1`). **Don't publish it further.** To use a server from your laptop, carry the port through SSH, which only lets in people who can log in to the server:
+Axol has logins now ([Accounts](Accounts.md)), so `./axol setup` can make it listen on your **Meshnet** address as well. Without Meshnet, you can still carry the port through SSH, which only lets in people who can log in to the server:
 
 ```bash
 ssh -N -L 8000:127.0.0.1:8000 you@server     # leave it running, then open http://127.0.0.1:8000
@@ -80,6 +80,7 @@ The browser still sees `127.0.0.1:8000`, so the WebSocket `Origin` check is sati
 | `AXOL_GPU` | `nvidia.com/gpu=0` | from `nvidia-ctk cdi list` |
 | `AXOL_CUDA_ARCH` | detected (`120` = RTX 50xx, `89` = 40xx, `86` = 30xx) | the model image is compiled for exactly this GPU |
 | `AXOL_CTX_SIZE` | `8192` | fits 8 GB of VRAM. A 16 GB card has room for more |
+| `AXOL_MESHNET_ADDRESS` | empty | set by the *"who should reach Axol?"* question: this machine only, or also your Meshnet address (see [Accounts](Accounts.md)) |
 
 `compose.yaml` refuses to start without these (*"run ./axol setup first"*), so a missing setting can't turn into a confusing error. `.env` is never committed and never copied into an image.
 
@@ -191,8 +192,7 @@ The fork is compiled as one static binary, for this GPU only (`sm_120a`), **with
 
 ## Not covered yet
 
-- **Logins.** Anyone who can reach `127.0.0.1:8000` on this machine is "the user". That's project 2, and it's required before the port is opened to the VPN.
-- **Job sandboxes.** The agent's file tools still run inside the harness, and `../` in a filename isn't blocked yet (project 2 gate, project 3).
+- **Job sandboxes.** The agent's file tools still run inside the harness (they're confined to the person's folder since project 2, but not yet in their own container: project 3).
 - **Disk quotas** for `/data` and `/workspace` (project 2/3). The harness's root filesystem is read-only, so it can only fill its mounted folders and its 64 MB `/tmp`. The model container can also write to `/var/tmp` and `/run/lock` (§8).
 - **Starting without a terminal on a desktop.** `./axol autostart on` covers servers. The desktop app (project 7) will add an icon and a loading screen on top of `./axol`.
 

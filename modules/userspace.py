@@ -14,6 +14,7 @@ import shutil
 from pathlib import Path
 
 from .local_tools import LocalTools
+from .memory_tools import MemoryTools
 from .sessions import SessionStore
 
 _USER_ID = re.compile(r"^[0-9a-f]{16}$")
@@ -38,6 +39,10 @@ class UserSpace:
         tools = LocalTools(workspace=self.workspace, memory_file=self.memory_file)
         tools.source = source
         return tools
+
+    def memory(self, source: str = "") -> MemoryTools:
+        """Only the memory tools (the file tools may run in a sandbox, modules/jobs.py)."""
+        return MemoryTools(self.memory_file, source)
 
 
 def migrate_legacy(data_dir: Path, workspace_dir: Path, space: UserSpace) -> list[str]:

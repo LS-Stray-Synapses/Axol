@@ -1,5 +1,6 @@
-// End-to-end: a real browser against the mock server. Every scenario is run
-// through the UI, then checked via harnessDebug (state) and the DOM.
+// End-to-end: a real browser against the harness in scenario mode (AXOL_SCENARIOS=1,
+// no model; see playwright.config.ts), logged in as a test admin (auth.setup.ts).
+// Every scenario is run through the UI, then checked via harnessDebug (state) and the DOM.
 
 import { expect, test, type Page } from "@playwright/test";
 import type { HarnessDebug } from "../../src/debug";
@@ -10,6 +11,13 @@ declare global {
     __harnessXss?: string;
   }
 }
+
+// Chats are saved on the server, per account (since accounts), and every test runs as
+// the same test admin: start each test with no saved chats, as a fresh browser used to.
+test.beforeEach(async ({ request }) => {
+  const r = await request.put("/api/state/conversations", { data: { value: "" } });
+  expect(r.ok()).toBe(true);
+});
 
 async function open(page: Page) {
   const pageErrors: string[] = [];
@@ -324,12 +332,13 @@ test("many tabs + header entries: one scrolling row, ▾ / ⋯ menus, state kept
 
   // Tabs: a single row (same vertical position), not wrapped.
   const tops = await page.locator('[role="tablist"] [role="tab"]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
-  expect(tops).toHaveLength(17); // 5 built-ins (Chats, Memory, Tools, Workspace, Plugins) + 12
+  // 6 built-ins (Chats, Memory, Tools, Workspace, Plugins, and People: the test user is an admin) + 12
+  expect(tops).toHaveLength(18);
   expect(new Set(tops).size).toBe(1);
 
   // ▾ menu lists every tab; picking one activates it and scrolls it into view.
   await page.getByTestId("tab-menu").getByRole("button").click();
-  await expect(page.getByRole("menuitem")).toHaveCount(17);
+  await expect(page.getByRole("menuitem")).toHaveCount(18);
   await page.getByRole("menuitem", { name: "Tab number 12" }).click();
   await expect(page.locator('[data-counter="t12"]')).toBeVisible();
   await expect(page.locator('[data-tab="t12"]')).toBeInViewport();
@@ -342,12 +351,14 @@ test("many tabs + header entries: one scrolling row, ▾ / ⋯ menus, state kept
   await page.locator('[data-tab="t12"]').click();
   await expect(page.locator('[data-counter="t12"]')).toHaveText("t12: 2");
 
-  // Header: 4 inline, the rest (2 plugin entries, the dup, the theme toggle) behind ⋯.
+  // Header: 4 inline, the rest (2 plugin entries, the dup, the theme toggle, the
+  // account menu) behind ⋯.
   await expect(page.locator("header [data-h]")).toHaveCount(4);
-  await page.getByTestId("header.actions-more").getByRole("button", { name: "4 more" }).click();
+  await page.getByTestId("header.actions-more").getByRole("button", { name: "5 more" }).click();
   await expect(page.getByRole("menu").locator("[data-h]")).toHaveCount(2); // H5, H6
   await expect(page.getByRole("menu")).toContainText("dup");
   await expect(page.getByRole("menu").getByTitle("toggle theme")).toBeVisible();
+  await expect(page.getByRole("menu").getByTestId("account-menu")).toBeVisible();
 
   // Duplicate id was reported.
   const errors = await page.evaluate(() => window.harnessDebug!.getErrors().map((e) => e.message));

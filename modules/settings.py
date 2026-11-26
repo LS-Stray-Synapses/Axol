@@ -22,6 +22,7 @@ class Settings:
     mcp_config: Path
     allowed_origins: tuple[str, ...]
     public_url: str
+    scenarios: bool
 
 
 def load_settings() -> Settings:
@@ -36,6 +37,8 @@ def load_settings() -> Settings:
         allowed_origins=_origins(os.environ.get("AXOL_ALLOWED_ORIGINS")),
         # Where people open the UI: the setup link printed at first start points here.
         public_url=os.environ.get("AXOL_PUBLIC_URL", "http://localhost:5173").rstrip("/"),
+        # End-to-end UI tests only: "/scenario <name>" runs a scripted turn, no model.
+        scenarios=os.environ.get("AXOL_SCENARIOS", "") == "1",
     )
 
 

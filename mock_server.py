@@ -28,7 +28,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from modules.settings import load_settings
 from modules.origins import origin_allowed
 from modules.paths import confined
-from modules.model_status import UNREACHABLE, classify_health, health_url, probe
+from modules.model_status import READY, UNREACHABLE, classify_health, health_url, probe
 from modules.accounts import Accounts, User
 from modules.ratelimit import LoginLimiter
 from modules.auth import Auth, RedactLinkTokens, router as auth_router
@@ -135,8 +135,9 @@ async def watch_model(interval: float = 2.0) -> None:
 async def lifespan(app: FastAPI):
     app.state.exit_stack = AsyncExitStack()
     await app.state.exit_stack.__aenter__()
-    app.state.model_state = UNREACHABLE
-    watcher = asyncio.create_task(watch_model())
+    # In scenario mode (UI tests) there's no model to wait for: it counts as ready.
+    app.state.model_state = READY if SETTINGS.scenarios else UNREACHABLE
+    watcher = asyncio.create_task(asyncio.sleep(0) if SETTINGS.scenarios else watch_model())
     try:
         app.state.agent = build_agent()
         app.state.local_tools = app.state.agent.local_tools
@@ -406,6 +407,17 @@ async def run_turn(t: Turn, text: str, conversation_id: str | None = None) -> No
     history is used.
     """
     await t.send({"type": "status", "state": "running"})
+    if SETTINGS.scenarios and text.startswith("/scenario"):
+        # End-to-end UI tests (AXOL_SCENARIOS=1): a scripted turn, no model.
+        try:
+            await pick_scenario(text)(t, text)
+        except asyncio.CancelledError:
+            with contextlib.suppress(Exception):
+                await t.send({"type": "done"})
+        finally:
+            with contextlib.suppress(Exception):
+                await t.send({"type": "status", "state": "idle"})
+        return
     history: list[dict] | None = None
     logged = 0
     sessions = t.space.sessions  # this person's chats only, whatever id the browser sends

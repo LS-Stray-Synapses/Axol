@@ -125,7 +125,7 @@ Settings come from `AXOL_*` environment variables, with defaults for this setup 
 
 Select an available model in the composer and send a message. Thinking, answer text, tool calls, and tool results stream through the browser event contract.
 
-**Checks:** `.venv/bin/pip install -r requirements-dev.txt`, then `.venv/bin/python -m pytest` (Python). From `web/`: `npm run typecheck`, `npm test` (unit), `npm run e2e` (end-to-end; first time: `npx playwright install chromium`).
+**Checks:** `.venv/bin/pip install -r requirements-dev.txt`, then `.venv/bin/python -m pytest` (Python). From `web/`: `npm run typecheck`, `npm test` (unit), `npm run e2e` (end-to-end: starts its own harness on port 8010 and UI on 5180 with throwaway data, scripted turns and no model, then logs in as a test admin; first time: `npx playwright install chromium`).
 
 ### Repo layout
 

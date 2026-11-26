@@ -12,6 +12,7 @@ AXOL_VARS = [
     "AXOL_MCP_CONFIG",
     "AXOL_ALLOWED_ORIGINS",
     "AXOL_PUBLIC_URL",
+    "AXOL_SCENARIOS",
 ]
 
 FAKE_VALUES = {
@@ -22,6 +23,7 @@ FAKE_VALUES = {
     "AXOL_MCP_CONFIG": "/fake/config",
     "AXOL_ALLOWED_ORIGINS": "http://fake-ui:1",
     "AXOL_PUBLIC_URL": "http://fake-public:2",
+    "AXOL_SCENARIOS": "1",
 }
 
 
@@ -43,6 +45,7 @@ def test_defaults_match_today(monkeypatch):
         "http://127.0.0.1:8000",
     )
     assert settings.public_url == "http://localhost:5173"  # where people open the UI (dev)
+    assert settings.scenarios is False  # scripted test turns: off unless AXOL_SCENARIOS=1
 
 
 def test_empty_ollama_disables_it(monkeypatch):
@@ -74,6 +77,7 @@ def test_env_overrides(monkeypatch):
     assert settings.mcp_config == Path(FAKE_VALUES["AXOL_MCP_CONFIG"])
     assert settings.allowed_origins == (FAKE_VALUES["AXOL_ALLOWED_ORIGINS"],)
     assert settings.public_url == FAKE_VALUES["AXOL_PUBLIC_URL"]
+    assert settings.scenarios is True
 
 
 def test_origins_are_a_comma_separated_list(monkeypatch):

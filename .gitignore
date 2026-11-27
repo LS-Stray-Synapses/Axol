@@ -41,3 +41,6 @@ users/
 
 # Plan-execution scratch (superpowers ledgers)
 .superpowers/
+
+# Lesson exercises (practice only, never committed)
+lessons/

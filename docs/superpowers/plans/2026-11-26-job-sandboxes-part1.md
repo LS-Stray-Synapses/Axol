@@ -169,7 +169,8 @@
     - `test_parallel_calls_start_one_sandbox` (`asyncio.gather` of two `read_file`s: the spawn count is 1);
     - `test_unreachable_launcher_gives_a_readable_error` (a missing socket: the text starts with `error: the sandbox couldn't start:`);
     - `test_refusal_text_reaches_the_model` (an unknown user folder: the text contains the launcher's reason);
-    - `test_tool_names_match_the_sandbox` (the `list_tools()` names from the session equal the `FILE_TOOL_SCHEMAS` names).
+    - `test_tool_names_match_the_sandbox` (the `list_tools()` names from the session equal the `FILE_TOOL_SCHEMAS` names);
+    - `test_a_failed_sandbox_call_is_marked_as_an_error` (a result with `is_error` from the sandbox, or any tool text starting with `error:`, reaches the agent as an error, so the UI card shows it in red; found 2026-11-27 when MCP hid the reason for a failed write. Since then `FileTools` returns failures as `error: …` text instead of raising).
 - [ ] **Step 2:** Run them: FAIL.
 - [ ] **Step 3:** Implement. To create the table, follow the `Accounts` pattern of a short-lived connection with WAL mode.
 - [ ] **Step 4:** Run `.venv/bin/pytest -q`: all pass.

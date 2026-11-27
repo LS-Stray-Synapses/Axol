@@ -58,7 +58,14 @@ class FileTools:
         self.workspace = Path(workspace)
 
     def list_files(self) -> str:
-        return "\n".join(p.name for p in self.workspace.iterdir()) or "(empty)"
+        try:
+            return "\n".join(p.name for p in self.workspace.iterdir()) or "(empty)"
+        except OSError as e:
+            return f"error: couldn't list the workspace: {e.strerror}"
+
+    # A tool never raises: whatever happens, it answers with text that is true,
+    # starting with "error:" when it didn't work, so the model can tell what to do next.
+    # (In the sandbox an exception would reach the model only as "Error executing tool".)
 
     def read_file(self, filename: str) -> str:
         try:
@@ -67,15 +74,23 @@ class FileTools:
             return f"error: {e}"
         if not path.is_file():
             return f"error: no file named {filename}"
-        return path.read_text(encoding="utf-8")
+        try:
+            return path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            return f"error: {filename} isn't a text file"
+        except OSError as e:
+            return f"error: couldn't read {filename}: {e.strerror}"
 
     def write_file(self, filename: str, content: str) -> str:
         try:
             path = confined(self.workspace, filename)
         except PathError as e:
             return f"error: {e}"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        except OSError as e:
+            return f"error: couldn't write {filename}: {e.strerror}"
         return f"wrote {filename}"
 
     def delete_file(self, filename: str) -> str:
@@ -83,9 +98,15 @@ class FileTools:
             path = confined(self.workspace, filename)
         except PathError as e:
             return f"error: {e}"
-        if path.is_file():
+        if path.is_dir():
+            return f"error: {filename} is a folder, not a file"
+        if not path.is_file():
+            return f"error: no file named {filename}"
+        try:
             path.unlink()
-        return f"delete {filename}"
+        except OSError as e:
+            return f"error: couldn't delete {filename}: {e.strerror}"
+        return f"deleted {filename}"
 
     def registry(self) -> dict:
         return {name: getattr(self, name) for name in FILE_TOOL_NAMES}

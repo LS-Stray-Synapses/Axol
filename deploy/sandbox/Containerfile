@@ -1,0 +1,24 @@
+# Axol sandbox image: the file tools' MCP server, and nothing else.
+# Build from the repo root:  podman build -f deploy/sandbox/Containerfile -t axol-sandbox .
+
+# The same Python base as the harness, pinned by digest so it can't change under us.
+FROM docker.io/library/python:3.14-slim@sha256:080b4f1282edb604b21e61dfca35d1d215ed6cd1c17de27ccfc34e6fadc4ee49
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+WORKDIR /app
+
+# Only the MCP library, pinned at the same version as the harness (see requirements.txt).
+RUN pip install --no-cache-dir --root-user-action=ignore mcp==2.3.0
+
+# The three files, into their own package (not modules/: that would pull in the harness).
+COPY modules/paths.py modules/file_tools.py modules/sandbox_server.py ./axol_sandbox/
+RUN touch axol_sandbox/__init__.py
+
+# The same non-root user as the harness, so files it writes belong to you on the host.
+RUN groupadd --system --gid 10001 axol \
+ && useradd --system --no-create-home --uid 10001 --gid axol axol
+USER axol
+
+# Start the server. "-m package.module" runs sandbox_server.py as part of its package,
+# which is what makes its "from .file_tools import" work.
+ENTRYPOINT ["python", "-m", "axol_sandbox.sandbox_server"]

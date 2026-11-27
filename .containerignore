@@ -8,6 +8,9 @@
 !requirements.txt
 !deploy/harness/mcp_server.json
 
+# The sandbox image (deploy/sandbox/Containerfile)
+!deploy/sandbox/
+
 # The UI's source, built inside the image (stage 1)
 !web/
 

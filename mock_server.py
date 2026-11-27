@@ -155,22 +155,6 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 
-# Instead of having 2 handlers we use the lifespan (look above)
-# @app.on_event("startup")
-# async def startup_event():
-#     app.state.exit_stack = AsyncExitStack()
-#     await app.state.exit_stack.__aenter__()
-
-#     app.state.agent = build_agent()
-#     app.state.local_tools = app.state.agent.local_tools
-#     app.state.mcp_tools = app.state.agent.mcp_tools
-#     await app.state.mcp_tools.connect_mcp(app.state.exit_stack)
-
-# @app.on_event("shutdown")
-# async def shutdown_event():
-#     if hasattr(app.state, "exit_stack"):
-#         await app.state.exit_stack.__aexit__(None, None, None)
-
 
 class Turn:
     """Per-connection state: the running scenario and approvals it waits on."""
@@ -451,16 +435,6 @@ async def run_turn(t: Turn, text: str, conversation_id: str | None = None) -> No
 # ---------------------------------------------------------------------------
 # Operations: request/response calls from the UI (call_operation).
 # ---------------------------------------------------------------------------
-
-# FAKE_MEMORY = "- The user is learning how agent harnesses work.\n- They prefer short answers.\n"
-
-# FAKE_TOOLS = [
-#     {"name": "list_files", "description": "List the files in the user's workspace folder.", "origin": "local"},
-#     {"name": "read_file", "description": "Read one file from the user's workspace folder.", "origin": "local"},
-#     {"name": "write_file", "description": "Write a file in the user's workspace folder.", "origin": "local"},
-#     {"name": "save_memory", "description": "Save one short fact about the user to long-term memory.", "origin": "local"},
-#     {"name": "get_current_time", "description": "Get the current time in a timezone.", "origin": "mcp"},
-# ]
 
 def workspace_snapshot(root: Path) -> list[str]:
     return sorted(

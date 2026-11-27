@@ -1,0 +1,11 @@
+{
+  "files": {
+    "image": "localhost/axol-sandbox:latest",
+    "network": "none",
+    "workspace": "rw",
+    "memory": "512m",
+    "cpus": "1",
+    "pids": 64,
+    "seconds": 600
+  }
+}

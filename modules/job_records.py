@@ -59,6 +59,12 @@ class JobRecords:
             row = db.execute("select * from jobs where id = ?", (job,)).fetchone()
         return dict(row) if row else None
 
+    def latest(self, user: str) -> dict | None:
+        with closing(self._connect()) as db:
+            row = db.execute("select * from jobs where user_id = ? order by started desc, rowid desc limit 1",
+                             (user,)).fetchone()
+        return dict(row) if row else None
+
     def interrupt_running(self) -> int:
         return self._run("update jobs set state = 'interrupted', ended = ? where state = 'running'",
                          (self.clock(),)).rowcount

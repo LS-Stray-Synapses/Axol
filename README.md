@@ -117,11 +117,11 @@ Everyone logs in. Admins invite people from the **People** tab ([how accounts wo
 # llama.cpp (here the PrismML fork); -np 1 -fa on are needed to fit 8 GB of VRAM
 llama-server -m ~/Models/Bonsai-27B/Ternary-Bonsai-2-27B-PQ2_0.gguf \
     --host 127.0.0.1 --port 8080 -ngl 99 -np 1 -fa on -c 8192 --jinja --alias bonsai-2:27b
-.venv/bin/uvicorn mock_server:app --port 8000 --reload   # prototype harness
+AXOL_JOBS=local .venv/bin/uvicorn mock_server:app --port 8000 --reload   # prototype harness
 cd web && npm run dev                                     # UI → http://localhost:5173
 ```
 
-Settings come from `AXOL_*` environment variables, with defaults for this setup (`modules/settings.py`). Accounts are required in development too: the first `uvicorn` start prints a setup link (`http://localhost:5173/?setup=…`).
+Settings come from `AXOL_*` environment variables, with defaults for this setup (`modules/settings.py`). Accounts are required in development too: the first `uvicorn` start prints a setup link (`http://localhost:5173/?setup=…`). `AXOL_JOBS=local` runs the agent's file tools in the harness itself; without it they run in a sandbox container started by the launcher, as in `./axol start` ([Sandboxes](docs/Architecture/Sandboxes.md)).
 
 Select an available model in the composer and send a message. Thinking, answer text, tool calls, and tool results stream through the browser event contract.
 

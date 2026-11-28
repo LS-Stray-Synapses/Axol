@@ -1,3 +1,4 @@
+import asyncio
 """Logins, sessions and per-user data, through the real harness app.
 
 The server runs against throwaway folders, an empty MCP config and no model,
@@ -31,6 +32,7 @@ def server(tmp_path_factory):
         mp.setenv("AXOL_OLLAMA_URL", "http://127.0.0.1:9/v1")  # so there are 3 models to switch between
         mp.setenv("AXOL_LLAMA_URL", "http://127.0.0.1:9/v1")  # nothing there
         mp.setenv("AXOL_ALLOWED_ORIGINS", "http://localhost:5173")
+        mp.setenv("AXOL_JOBS", "local")  # file tools in-process: no launcher in tests
 
         import mock_server
         mock_server = importlib.reload(mock_server)
@@ -414,3 +416,62 @@ def test_one_persons_typos_dont_lock_out_everyone(server):
 
     assert r.status_code == 200
     ms.LIMITER._failures.clear()
+
+
+# ------------------------------------------------------------- each turn is a job
+
+def test_a_turn_leaves_a_job_record(server):
+    ms, client, _ = server
+    lenos = ms.ACCOUNTS.by_name("lenos")
+    with ws(client, login(client, "lenos")) as conn:
+        conn.send_json({"type": "user_message", "text": "hello", "conversation_id": "job-record"})
+        receive_until(conn, "error")                        # no model in tests
+        receive_until(conn, "status")
+    job = ms.JOBS.latest(lenos.id)
+    assert (job["conversation"], job["profile"], job["state"]) == ("job-record", "files", "failed")
+    assert job["ended"] is not None
+
+
+class SlowAgent:
+    """Stands in for the agent: streams forever, so the turn can be cancelled mid-way."""
+    def __init__(self, real):
+        self.models, self.model_name = real.models, real.model_name
+
+    async def run_agent(self, *_, **__):
+        while True:
+            yield {"type": "text", "text": "."}
+            await asyncio.sleep(0.05)
+
+
+@pytest.fixture
+def slow_agent(server):
+    """Swap in SlowAgent for one test. (monkeypatch can't restore attributes on app.state.)"""
+    ms = server[0]
+    real = ms.app.state.agent
+    ms.app.state.agent = SlowAgent(real)
+    yield
+    ms.app.state.agent = real
+
+
+def test_cancelling_a_turn_marks_the_job_stopped(server, slow_agent):
+    ms, client, _ = server
+    lenos = ms.ACCOUNTS.by_name("lenos")
+    with ws(client, login(client, "lenos")) as conn:
+        conn.send_json({"type": "user_message", "text": "go on forever", "conversation_id": "job-cancel"})
+        receive_until(conn, "text")
+        conn.send_json({"type": "cancel"})
+        receive_until(conn, "done")
+        receive_until(conn, "status")
+    job = ms.JOBS.latest(lenos.id)
+    assert (job["conversation"], job["state"]) == ("job-cancel", "stopped")
+
+
+def test_a_turn_past_its_time_limit_is_stopped_with_a_reason(server, slow_agent, monkeypatch):
+    ms, client, _ = server
+    lenos = ms.ACCOUNTS.by_name("lenos")
+    monkeypatch.setattr(ms, "JOB_SECONDS", 0.3)
+    with ws(client, login(client, "lenos")) as conn:
+        conn.send_json({"type": "user_message", "text": "go on forever", "conversation_id": "job-slow"})
+        assert receive_until(conn, "error")["message"] == "stopped: this job reached its time limit of 10 minutes"
+        receive_until(conn, "status")
+    assert ms.JOBS.latest(lenos.id)["state"] == "stopped"

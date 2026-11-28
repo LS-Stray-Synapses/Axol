@@ -28,6 +28,7 @@ export default defineConfig({
       timeout: 30_000,
       env: {
         AXOL_SCENARIOS: "1",
+        AXOL_JOBS: "local",                       // file tools in-process: no launcher in tests
         AXOL_DATA_DIR: E2E_DATA,
         AXOL_WORKSPACE_DIR: `${E2E_DATA}/workspace`,
         AXOL_MCP_CONFIG: "web/tests/e2e/mcp-none.json",

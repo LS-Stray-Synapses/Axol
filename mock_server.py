@@ -33,6 +33,9 @@ from modules.accounts import Accounts, User
 from modules.ratelimit import LoginLimiter
 from modules.auth import Auth, RedactLinkTokens, router as auth_router
 from modules.userspace import UserSpace, migrate_legacy
+from modules.file_tools import FileTools
+from modules.jobs import JobTools, SandboxFiles, new_job_id
+from modules.job_records import JobRecords
 
 SETTINGS = load_settings()
 
@@ -47,6 +50,10 @@ DIST_DIR = ROOT / "web" / "dist"
 # Each person's memory, chats and files live in their own UserSpace.
 ACCOUNTS = Accounts(SETTINGS.data_dir / "axol.db")
 LIMITER = LoginLimiter()
+# Project 3: each turn is a job, with a record, limits, and its file tools in a sandbox.
+JOBS = JobRecords(SETTINGS.data_dir / "axol.db")
+JOB_SECONDS = 600
+JOB_TOOL_CALLS = 50
 AUTH = Auth(ACCOUNTS, LIMITER, SETTINGS.allowed_origins)
 logging.getLogger("uvicorn.access").addFilter(RedactLinkTokens())  # no invite tokens in the log
 
@@ -134,6 +141,10 @@ async def watch_model(interval: float = 2.0) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.exit_stack = AsyncExitStack()
+    if interrupted := JOBS.interrupt_running():
+        print(f"  [jobs] {interrupted} job(s) were still running at the last stop: marked interrupted")
+    if SETTINGS.jobs == "local":
+        print("  [jobs] local mode: tools run without a sandbox (AXOL_JOBS=local, for development)")
     await app.state.exit_stack.__aenter__()
     # In scenario mode (UI tests) there's no model to wait for: it counts as ready.
     app.state.model_state = READY if SETTINGS.scenarios else UNREACHABLE
@@ -387,8 +398,11 @@ async def run_turn(t: Turn, text: str, conversation_id: str | None = None) -> No
 
     With a conversation_id, the model sees only that conversation's history
     (from sessions/<id>.jsonl) and what the turn adds is appended to it, even
-    if the turn is cancelled or fails part-way. Without one, the old shared
-    history is used.
+    if the turn is cancelled or fails part-way.
+
+    Each turn is a job (project 3): it gets a record, a limit of JOB_TOOL_CALLS tool
+    calls and JOB_SECONDS of time, and file tools that run in a sandbox (AXOL_JOBS=sandbox)
+    or in this process (AXOL_JOBS=local). Memory stays here either way.
     """
     await t.send({"type": "status", "state": "running"})
     if SETTINGS.scenarios and text.startswith("/scenario"):
@@ -405,24 +419,46 @@ async def run_turn(t: Turn, text: str, conversation_id: str | None = None) -> No
     history: list[dict] | None = None
     logged = 0
     sessions = t.space.sessions  # this person's chats only, whatever id the browser sends
+    job = new_job_id()
+    tools: JobTools | None = None
+    state, error = "failed", ""
     try:
         agent = app.state.agent
         if conversation_id is None or not sessions.valid(conversation_id):
             raise ValueError(f"invalid conversation id {conversation_id!r}")
-        tools = t.space.tools(source=f"chat {conversation_id}")
+        JOBS.start(job, t.user.id, conversation_id, "files")
+        files = (SandboxFiles(SETTINGS.launcher_socket, job, t.user.id) if SETTINGS.jobs == "sandbox"
+                 else FileTools(t.space.workspace))
+        tools = JobTools(t.space.memory(source=f"chat {conversation_id}"), files)
         # Fresh system prompt each turn, so memory saved in any chat reaches every chat.
-        system = {"role": "system", "content": SYSTEM_PROMPT.format(memory=tools.load_memory())}
+        system = {"role": "system", "content": SYSTEM_PROMPT.format(memory=tools.memory.load_memory())}
         history = [system, *sessions.load(conversation_id)]
         logged = len(history)
-        async for event in agent.run_agent(text, history, model_name=t.model_name, tools=tools):
-            await t.send(event)
+        state = "done"
+        async with asyncio.timeout(JOB_SECONDS):
+            async for event in agent.run_agent(text, history, model_name=t.model_name, tools=tools,
+                                               max_tool_calls=JOB_TOOL_CALLS):
+                if event.get("type") == "error":
+                    state, error = ("stopped" if event["message"].startswith("stopped:") else "failed"), event["message"]
+                await t.send(event)
+    except TimeoutError:
+        state, error = "stopped", "stopped: this job reached its time limit of 10 minutes"
+        with contextlib.suppress(Exception):
+            await t.send({"type": "error", "message": error})
     except asyncio.CancelledError:
+        state, error = "stopped", "cancelled"
         with contextlib.suppress(Exception):
             await t.send({"type": "done"})
     except Exception as e:
+        state, error = "failed", f"Agent error: {e!r}"
         with contextlib.suppress(Exception):
-            await t.send({"type": "error", "message": f"Agent error: {e!r}"})
+            await t.send({"type": "error", "message": error})
     finally:
+        if tools is not None:
+            with contextlib.suppress(Exception):
+                await tools.aclose()
+        if JOBS.get(job):
+            JOBS.finish(job, state, tool_calls=tools.tool_calls if tools else 0, error=error)
         if history is not None and conversation_id is not None:
             try:
                 sessions.append(conversation_id, history[logged:])

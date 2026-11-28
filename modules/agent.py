@@ -32,15 +32,16 @@ class Agent():
         return f"error: unknown tool {name}"
 
     async def run_agent(self, user_message: str, messages: list[dict] | None = None,
-                        model_name: str | None = None, tools=None):
+                        model_name: str | None = None, tools=None, max_tool_calls: int | None = None):
         """Run one turn. `messages` is the conversation's history (system prompt
         first); it is appended to in place. `model_name` and `tools` belong to the
         turn (the person and their conversation); without them the agent's own
-        defaults are used."""
+        defaults are used. After `max_tool_calls` tool calls the turn stops."""
         history = messages if messages is not None else self.messages
         cfg = self.models[model_name or self.model_name]
         client = AsyncOpenAI(base_url=cfg.host, api_key=cfg.api_key)
         history.append({"role": "user", "content": user_message})
+        calls_run = 0
 
         try:
             while True:
@@ -112,7 +113,17 @@ class Agent():
                     return
 
                 # Execute requested tools
-                for call in tool_calls:
+                for n, call in enumerate(tool_calls):
+                    if max_tool_calls is not None and calls_run >= max_tool_calls:
+                        # Every call the model asked for still gets a reply, or the next
+                        # turn's history would be malformed.
+                        for unrun in tool_calls[n:]:
+                            history.append({"role": "tool", "tool_call_id": unrun["id"],
+                                            "content": "error: stopped, job limit reached"})
+                        yield {"type": "error",
+                               "message": f"stopped: this job reached its limit of {max_tool_calls} tool calls"}
+                        return
+                    calls_run += 1
                     name = call["name"]
                     args = json.loads(call["arguments"] or "{}")
                     model_call_id = call["id"]
@@ -122,7 +133,7 @@ class Agent():
 
                     try:
                         result = await self.call_tool(name, args, tools)
-                        is_error = False
+                        is_error = str(result).startswith("error:")  # tools explain failures as text
                     except Exception as error:
                         result = str(error)
                         is_error = True

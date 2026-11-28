@@ -23,6 +23,8 @@ class Settings:
     allowed_origins: tuple[str, ...]
     public_url: str
     scenarios: bool
+    jobs: str
+    launcher_socket: Path
 
 
 def load_settings() -> Settings:
@@ -39,7 +41,17 @@ def load_settings() -> Settings:
         public_url=os.environ.get("AXOL_PUBLIC_URL", "http://localhost:5173").rstrip("/"),
         # End-to-end UI tests only: "/scenario <name>" runs a scripted turn, no model.
         scenarios=os.environ.get("AXOL_SCENARIOS", "") == "1",
+        # Where the agent's file tools run: "sandbox" (a container per job, through the
+        # launcher) or "local" (in this process, for development and tests).
+        jobs=_jobs_mode(os.environ.get("AXOL_JOBS", "sandbox")),
+        launcher_socket=Path(os.environ.get("AXOL_LAUNCHER_SOCKET", "/run/axol/launcher.sock")),
     )
+
+
+def _jobs_mode(value: str) -> str:
+    if value not in ("sandbox", "local"):
+        raise ValueError(f"AXOL_JOBS must be sandbox or local, not {value!r}")
+    return value
 
 
 def _origins(value: str | None) -> tuple[str, ...]:

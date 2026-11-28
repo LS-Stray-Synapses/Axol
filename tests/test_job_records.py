@@ -49,3 +49,14 @@ def test_unknown_states_are_refused(tmp_path):
 
 def test_an_unknown_job_is_none(tmp_path):
     assert JobRecords(tmp_path / "axol.db").get(JOB) is None
+
+
+def test_the_latest_job_of_a_user(tmp_path):
+    clock = Clock()
+    records = JobRecords(tmp_path / "axol.db", clock=clock)
+    records.start("1" * 16, USER, "c-1", "files")
+    clock.now += 1
+    records.start("2" * 16, USER, "c-1", "files")
+    records.start("3" * 16, "9" * 16, "c-9", "files")
+    assert records.latest(USER)["id"] == "2" * 16
+    assert records.latest("0" * 16) is None

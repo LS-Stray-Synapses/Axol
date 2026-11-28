@@ -13,6 +13,8 @@ AXOL_VARS = [
     "AXOL_ALLOWED_ORIGINS",
     "AXOL_PUBLIC_URL",
     "AXOL_SCENARIOS",
+    "AXOL_JOBS",
+    "AXOL_LAUNCHER_SOCKET",
 ]
 
 FAKE_VALUES = {
@@ -46,6 +48,8 @@ def test_defaults_match_today(monkeypatch):
     )
     assert settings.public_url == "http://localhost:5173"  # where people open the UI (dev)
     assert settings.scenarios is False  # scripted test turns: off unless AXOL_SCENARIOS=1
+    assert settings.jobs == "sandbox"  # file tools in a sandbox unless AXOL_JOBS=local
+    assert settings.launcher_socket == Path("/run/axol/launcher.sock")
 
 
 def test_empty_ollama_disables_it(monkeypatch):
@@ -92,3 +96,18 @@ def test_public_url_override(monkeypatch):
     monkeypatch.setenv("AXOL_PUBLIC_URL", "http://127.0.0.1:8001/")
 
     assert load_settings().public_url == "http://127.0.0.1:8001"
+
+
+def test_jobs_can_run_locally_for_development(monkeypatch):
+    monkeypatch.setenv("AXOL_JOBS", "local")
+    monkeypatch.setenv("AXOL_LAUNCHER_SOCKET", "/somewhere/l.sock")
+    settings = load_settings()
+    assert settings.jobs == "local"
+    assert settings.launcher_socket == Path("/somewhere/l.sock")
+
+
+def test_unknown_jobs_mode_is_refused(monkeypatch):
+    import pytest
+    monkeypatch.setenv("AXOL_JOBS", "yolo")
+    with pytest.raises(ValueError):
+        load_settings()

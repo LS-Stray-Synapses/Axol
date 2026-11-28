@@ -189,6 +189,22 @@ Containers forget; the host remembers. Every job has a **job record** the core k
 - **Never repeat a side effect.** On resume, a step already in the log with its result is replayed from the log, not executed again. The log is the source of truth (the dsh idea, ADR-0004).
 - Files: a job's sandbox mounts its folders from the host data folder, so files outlive the sandbox; the checkpoint taken before the job is what "undo this job" restores.
 
+### 7.2 Pausing a demanding job (planned, Lenos 2026-11-28)
+
+A heavy job (long, GPU-hungry, or using a lot of CPU or memory) should be able to **pause** so someone else's work runs, then **continue** where it stopped. For example, Lenos's overnight analysis pauses while Stefanos asks a quick question, then carries on.
+
+**Pause at a step boundary, not mid-step.** The agent loop already works in steps (model call → tool calls → model call …), and §7.1 logs each finished step. So "pause" means:
+1. the job finishes the step it's in, and its record becomes `paused`, with the last finished step;
+2. its sandbox is removed, freeing its memory and its place. The files are on the host, and our tools keep no state in the box;
+3. "continue" starts a fresh sandbox and resumes the loop from the log, exactly like resuming after a restart (§7.1). **Pausing and surviving a restart are the same mechanism.**
+- The 10-minute and 50-call budgets count only **running** time, never paused time.
+- **For sandboxes that hold state in memory** (a future code-running profile: a loaded dataset, a running server), removing the box would lose work. There, the launcher can **freeze** it instead (`podman pause`, which keeps its memory but stops it using CPU) and `podman unpause` it later. That would be a second allowed request in the launcher's allow-list, `{"pause": {"job"}}`, with the same exact-shape checking.
+
+**Who decides.** The scheduler in the core, never the job:
+- **Automatically:** when another person's job is waiting and the GPU or the 4 sandbox places are full, the longest-running heavy job pauses at its next step. This builds on the GPU server's model-call queue and fairness (§8).
+- **By hand:** the owner can pause or continue their own job; an admin can pause anyone's (the kill switch's gentler sibling, §5.3 item 8).
+- **Priorities:** interactive turns go before background jobs, so a quick question never waits behind an overnight run.
+
 ## 8. GPU server
 
 - **Owns:** the approved model list (name → file, launch settings, VRAM cost), the VRAM budget, worker lifecycle (start, health-check, stop), routing requests to a ready worker, and a **model-call queue** with fairness between users.
@@ -298,7 +314,7 @@ A job-runner interface inside the harness; tool running moves behind it. Permiss
 Its own service. Approved model list. Stage 1 runs one fixed model, then swapping, then several workers. Model-call queue with fairness. Readiness/ETA answers. Secret-authenticated harness link. Model checksums checked before loading. Other backends (Ollama, APIs).
 
 ### Project 5: Watchdog and recovery
-Detectors, the retry → fallback → stop-and-report ladder, last-known-good, user data snapshots and restore. Resume interrupted jobs after a restart without repeating side effects (§7.1). Kill switch and alerts. Off-machine backups. Core updates with rollback and data migrations.
+Detectors, the retry → fallback → stop-and-report ladder, last-known-good, user data snapshots and restore. Resume interrupted jobs after a restart without repeating side effects (§7.1). Kill switch and alerts. Off-machine backups. Core updates with rollback and data migrations. **Pausing and continuing demanding jobs** (§7.2) is built here, on the same resume-from-the-log mechanism; the automatic pause policy needs the GPU server's queue (project 4).
 
 ### Project 6: Safe evolution
 Plugin trust levels with locked core rows (§9.1), a sandboxed plugin host for Axol-written code, the permission check innermost. Versioned adjustable layer, sandbox tests on data copies, the safety test suite as a gate, benchmarks and scoring into the Experience Store, approval gate, one-click rollback, sandboxed agent-written UI plugins, model-per-task selection from benchmark results.

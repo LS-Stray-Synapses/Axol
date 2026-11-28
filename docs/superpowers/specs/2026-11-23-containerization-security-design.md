@@ -135,7 +135,7 @@ flowchart LR
 2. **Delegation only narrows.** An agent that starts a sub-agent can give it a subset of its own permissions, never more. Messages between agents are untrusted, like web content.
 3. **Secret broker.** Agents and sandboxes never see real keys (GitHub, email, APIs). The core adds them to outgoing requests.
 4. **Safety tests gate change.** A set of attack tests (prompt injection, "delete everything", "read another user's files") must pass before any adjustable-layer version goes live (§9).
-5. **Supply chain pinned.** Base images by digest, Python/npm packages by version, MCP servers and plugins by version, model files by checksum.
+5. **Supply chain pinned.** Base images by digest, Python/npm packages by version, MCP servers and plugins by version, model files by checksum. **Only data-only model formats are ever loaded** (GGUF, safetensors): PyTorch `.bin`/`.pt` files are pickle and can run code when loaded, so anything else is converted inside a sandbox, never in the core. Datasets from outside are untrusted content, like web pages (Lenos, 2026-11-28; [Use Cases](../../Architecture/Use%20Cases.md) G9).
 6. **The core updates safely too.** Core releases are image versions with rollback, and data formats carry a version with one-step migrations.
 7. **Backups off the machine.** 3-2-1: three copies, two kinds of storage, one somewhere else.
 8. **Kill switch and alerts.** An admin button stops every job at once. The owner is notified when the watchdog stops a job or an approval is waiting.
@@ -158,6 +158,8 @@ Every job carries a permission list the core checks before giving out any tool. 
 **Default for a mixed task** (Lenos chose): split it automatically. *"Find the llama.cpp release notes and add a summary to my notes"* becomes a researcher job (internet, no files) that returns plain text. The UI shows that text, then a file job (files, no internet) uses it. **Later:** a project the owner marks as *trusted* may combine both, with approval.
 
 **Sharing** (later): every piece of data has an owner. Sharing gives named people a role on it (view / edit / run agent) plus restrictions. Private by default, and sharing is always deliberate. Even while it isn't built, the data model has **owner + members** from the start.
+
+**Trained models are data too** (Lenos, 2026-11-28; [Use Cases](../../Architecture/Use%20Cases.md) G4). A model can memorise and repeat what it was trained on, so a model or adapter trained on someone's runs has that person as **owner**, with the same privacy as the data. Training uses only the owner's runs, or data they explicitly allow; sharing the model is a deliberate share, like sharing the data; admins can't train on other people's runs.
 
 ## 7. Limits, recovery and logs
 
@@ -206,6 +208,9 @@ A heavy job (long, GPU-hungry, or using a lot of CPU or memory) should be able t
 - **Priorities:** interactive turns go before background jobs, so a quick question never waits behind an overnight run.
 
 ## 8. GPU server
+
+**The GPU server is the only owner of the GPU, for training too** (Lenos, 2026-11-28; [Use Cases](../../Architecture/Use%20Cases.md) G1). A job that needs the GPU (training, conversion, helper models) asks it for a **lease**, e.g. "12 GB for 2 hours". The GPU server picks a quiet moment, frees the memory (unloading or pausing inference workers, §7.2) and grants it; the launcher then starts that one sandbox from a **train** profile with the GPU device, no network, the dataset read-only and an outbox for the result. When the lease ends or is taken back, inference returns. Nothing else ever gets the GPU device.
+
 
 - **Owns:** the approved model list (name → file, launch settings, VRAM cost), the VRAM budget, worker lifecycle (start, health-check, stop), routing requests to a ready worker, and a **model-call queue** with fairness between users.
 - **Answers:** "ready", "wait, loading (ETA)", or "no, not allowed / doesn't fit".

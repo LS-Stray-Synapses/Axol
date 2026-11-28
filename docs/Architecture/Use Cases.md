@@ -104,6 +104,8 @@ Almost all of the above is built from the same handful of blocks:
 
 ## Gaps: what the secure design doesn't cover yet
 
+*G1, G4 and G9 were added to the design on 2026-11-28 (§8, §6, §5.3 item 5). The rest wait for the projects they belong to.*
+
 | Gap | The problem | Proposed answer |
 |---|---|---|
 | **G1. The GPU in a sandbox** (training, conversion, helpers) | Today only the model container has the GPU. A training job would need it too, and would fight the GPU server for 16 GB of VRAM | The GPU server stays the **only owner of the GPU**. A job asks it for a **GPU lease** ("8 GB for 3 hours"); the GPU server frees the memory (unloads or pauses inference workers, §7.2) and the launcher starts that one sandbox with the GPU device. When the lease ends, inference comes back. A training profile: GPU, **no network**, dataset read-only, output to staging |

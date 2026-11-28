@@ -42,6 +42,7 @@
 2. **The harness disconnects during `podman run` start-up.** The container is still removed: the launcher runs `podman rm -f axol-job-<job>` in a `finally`. Test in Task 3, with a fake spawn that records the cleanup.
 3. **A model that calls file tools in parallel within one turn.** Both calls share one sandbox; it isn't started twice (a lock around the lazy start). Test in Task 4.
 4. **A turn cancelled by the browser (stop button or tab closed) while a sandbox runs.** The job is marked `stopped` and the socket is closed. Test in Task 5.
+6. **A huge tool result** (found 2026-11-28, Lenos asked about a 1 GB result). `read_file` refuses files over 50 KB with `error: <name> is <size>, too big to read whole` (the model's 8K context can't use more), and the harness's sandbox transport refuses any single message over 1 MB and ends the job, so one sandbox can't exhaust the shared harness's 1 GB. Tests: in Task 1's file (`test_a_big_file_is_refused_with_its_size`) and Task 4 (`test_an_oversized_sandbox_message_ends_the_job`).
 5. **The UI's own `workspace.read`/`workspace.list` in sandbox mode** still work from the harness. The existing tests in `tests/test_api.py` keep passing with `AXOL_JOBS=sandbox` and no launcher, because those aren't agent tools.
 
 ---

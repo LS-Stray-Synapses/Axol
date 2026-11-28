@@ -85,6 +85,7 @@ sequenceDiagram
 | Experience recording | [Experience Store](Experience%20Store.md) | planned |
 | Model creation / fine-tuning | [Model Forge](Model%20Forge.md) | later |
 | Security direction | [Secure Axol](Secure%20Axol.md), [Threat Model](Threat%20Model.md) | active |
+| Use cases (training, model swaps, coding, long jobs, others' work) | [Use Cases](Use%20Cases.md) | brainstorm |
 | Containers (model + harness) | [Containers](Containers.md), [ADR-0005](../Decisions/ADR-0005-containers.md) | active |
 | Accounts, roles, per-person data | [Accounts](Accounts.md), [ADR-0006](../Decisions/ADR-0006-accounts.md) | active |
 

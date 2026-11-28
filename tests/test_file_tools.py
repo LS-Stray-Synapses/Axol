@@ -60,3 +60,13 @@ def test_deleting_a_folder_is_refused(tmp_path):
 
 def test_listing_a_missing_folder_explains_itself(tmp_path):
     assert FileTools(tmp_path / "gone").list_files().startswith("error:")
+
+
+def test_a_big_file_is_refused_with_its_size(tmp_path):
+    (tmp_path / "big.txt").write_text("x" * (60 * 1024))
+    assert FileTools(tmp_path).read_file("big.txt") == "error: big.txt is 60.0 KB, too big to read whole"
+
+
+def test_a_file_just_under_the_limit_is_read(tmp_path):
+    (tmp_path / "ok.txt").write_text("x" * (50 * 1024))
+    assert len(FileTools(tmp_path).read_file("ok.txt")) == 50 * 1024

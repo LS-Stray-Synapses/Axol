@@ -327,3 +327,31 @@ def test_the_sweep_removes_leftovers_from_a_crash():
             ["rm", "-f", "bbb222"],
         ]
     run(body())
+
+
+CHATTY = ("import sys\nsys.stdout.write('x' * 2_000_000); sys.stdout.flush()\n"   # lots of output nobody reads
+          "sys.stdin.read()\n")
+
+
+def test_a_sandbox_with_unread_output_still_frees_its_place(place):
+    """Found in Task 4: killing a sandbox whose output nobody reads left proc.wait() waiting
+    for the pipe to empty, forever, so the person's place was never given back."""
+    async def body():
+        class Chatty(FakeSpawn):
+            async def __call__(self, args):
+                self.calls.append(args)
+                proc = await asyncio.create_subprocess_exec(
+                    sys.executable, "-c", CHATTY, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+                self.procs.append(proc)
+                return proc
+
+        server, _, first = await start(place, Chatty(), per_user=1)
+        a, w1 = await open_job(place, "1" * 16, USER)
+        await asyncio.sleep(0.5)                       # the sandbox fills the pipe; we never read it
+        w1.close()                                     # hang up
+        await asyncio.sleep(1)
+        b, w2 = await open_job(place, "2" * 16, USER)
+        assert (a, b) == ({"ok": True}, {"ok": True})  # the place came back
+        w2.close()
+        await stop(server, first)
+    run(body())

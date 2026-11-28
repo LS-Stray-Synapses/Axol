@@ -10,6 +10,8 @@ from pathlib import Path
 from .paths import PathError, confined
 
 FILE_TOOL_NAMES = ("list_files", "read_file", "write_file", "delete_file")
+# The model has an 8K-token context (about 30 KB of text): a bigger file is no use to it whole.
+MAX_READ = 50 * 1024
 
 _FILENAME = {"type": "object", "properties": {"filename": {"type": "string"}}, "required": ["filename"]}
 
@@ -53,6 +55,14 @@ FILE_TOOL_SCHEMAS = [
 ]
 
 
+def human_size(n: int) -> str:
+    for unit in ("bytes", "KB", "MB"):
+        if n < 1024:
+            return f"{n} bytes" if unit == "bytes" else f"{n:.1f} {unit}"
+        n /= 1024
+    return f"{n:.1f} GB"
+
+
 class FileTools:
     def __init__(self, workspace: Path):
         self.workspace = Path(workspace)
@@ -74,6 +84,9 @@ class FileTools:
             return f"error: {e}"
         if not path.is_file():
             return f"error: no file named {filename}"
+        size = path.stat().st_size
+        if size > MAX_READ:
+            return f"error: {filename} is {human_size(size)}, too big to read whole"
         try:
             return path.read_text(encoding="utf-8")
         except UnicodeDecodeError:

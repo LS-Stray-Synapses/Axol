@@ -180,7 +180,12 @@ class Launcher:
                 await self.run(["rm", "-f", f"axol-job-{req.job}"])
                 if proc.returncode is None:
                     proc.kill()
-                await proc.wait()
+                try:
+                    # communicate(), not wait(): wait() only returns once the output pipe is
+                    # empty, and nobody reads it any more, so it could wait forever.
+                    await asyncio.wait_for(proc.communicate(), timeout=10)
+                except (TimeoutError, OSError, ValueError):
+                    pass
                 print(f"[launcher] stopped job {req.job}", flush=True)
             if has_place:
                 self.give_back_place(req.user)

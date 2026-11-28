@@ -288,6 +288,12 @@ A job-runner interface inside the harness; tool running moves behind it. Permiss
 
 **Noted 2026-11-28 (Lenos asked about a 20 GB download):** before any profile can write a lot (running code, or a future download profile with its own size-limited "inbox" folder that a files job may later read), per-user **disk quotas** must be enforced by the operating system, not by Python, so one job can't fill the server's disk. Today only `write_file` writes, with model-typed content of a few KB per call.
 
+**Planned, not built (Lenos, 2026-11-28): files in and out of jobs by reference.** Jobs should be able to take big files as input and return big files as output, not only text squeezed into the model's context. The shape:
+- **The model sees a reference, never the bytes:** a tool returns `report.pdf, 3.2 MB, application/pdf` plus a short preview, and the file itself stays on disk.
+- **People move files directly:** uploads land in the person's workspace or an *inbox* folder, and outputs go to an *outbox* the UI offers as a download. Both go through the harness with the person's login, never through the model.
+- **Between jobs, files move through folders, not through the model:** a web job may write into its own size-limited outbox, and that folder is mounted **read-only** as an inbox into the next files job. Data still flows one way, web → files, and the handoff (names, sizes, types) is shown in the UI like the text handoff.
+- **Needs first:** per-user disk quotas (above), size limits per profile, and the file-type check for anything that came from the web.
+
 ### Project 4: GPU server
 Its own service. Approved model list. Stage 1 runs one fixed model, then swapping, then several workers. Model-call queue with fairness. Readiness/ETA answers. Secret-authenticated harness link. Model checksums checked before loading. Other backends (Ollama, APIs).
 

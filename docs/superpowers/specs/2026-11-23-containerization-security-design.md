@@ -286,6 +286,8 @@ What you have when it's done: `docker compose up` (later the app) starts Axol in
 ### Project 3: Job sandboxes
 A job-runner interface inside the harness; tool running moves behind it. Permission lists (profiles). The launcher service. A sandbox image. Files profile (no network) and internet profile (egress filter). Auto-split researcher → file job with visible handoff text. Per-job limits. Checkpoints, history/trash and "undo this job". The append-only audit log, plus a UI to read it. Job records and per-step logging (§7.1). Delegation only narrows. Internet-tainted jobs can't write memory. Secret broker.
 
+**Noted 2026-11-28 (Lenos asked about a 20 GB download):** before any profile can write a lot (running code, or a future download profile with its own size-limited "inbox" folder that a files job may later read), per-user **disk quotas** must be enforced by the operating system, not by Python, so one job can't fill the server's disk. Today only `write_file` writes, with model-typed content of a few KB per call.
+
 ### Project 4: GPU server
 Its own service. Approved model list. Stage 1 runs one fixed model, then swapping, then several workers. Model-call queue with fairness. Readiness/ETA answers. Secret-authenticated harness link. Model checksums checked before loading. Other backends (Ollama, APIs).
 

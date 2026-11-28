@@ -60,7 +60,7 @@ def test_podman_args_are_exactly_the_profile(tmp_path):
         "--read-only", "--tmpfs", "/tmp:size=64m",
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--userns", "keep-id:uid=10001,gid=10001",
-        "--memory", "512m", "--cpus", "1", "--pids-limit", "64",
+        "--memory", "512m", "--cpus", "1", "--pids-limit", "64", "--timeout", "600",
         "-v", f"{folder}:/workspace:rw",
         "localhost/axol-sandbox:latest",
     ]
@@ -143,8 +143,19 @@ def run(coro):
     return asyncio.run(asyncio.wait_for(coro, timeout=10))
 
 
-async def start(place, spawn):
-    launcher = Launcher(PROFILES_FILES, place / "ws", spawn=spawn)
+class FakePodman:
+    """Records the podman commands the launcher runs (rm -f, ps) instead of running them."""
+    def __init__(self, ps_output=""):
+        self.commands: list[list[str]] = []
+        self.ps_output = ps_output
+
+    async def __call__(self, args):
+        self.commands.append(args)
+        return self.ps_output if args[:1] == ["ps"] else ""
+
+
+async def start(place, spawn, podman_cmd=None, profiles=PROFILES_FILES, **caps):
+    launcher = Launcher(profiles, place / "ws", spawn=spawn, run=podman_cmd or FakePodman(), **caps)
     server = await serve(place / "run" / "launcher.sock", launcher)
     reader, writer = await asyncio.open_unix_connection(place / "run" / "launcher.sock")
     return server, reader, writer
@@ -212,4 +223,107 @@ def test_the_socket_is_only_for_its_owner(place):
         assert stat.S_IMODE(os.stat(sock).st_mode) == 0o600
         assert stat.S_IMODE(os.stat(sock.parent).st_mode) == 0o700
         await stop(server, writer)
+    run(body())
+
+
+# ------------------------------------------------------------- limits and cleanup
+
+def test_the_container_is_removed_when_the_job_ends(place):
+    async def body():
+        podman_cmd = FakePodman()
+        server, reader, writer = await start(place, FakeSpawn(), podman_cmd)
+        writer.write(line({"job": JOB, "user": USER, "profile": "files"}))
+        await reader.readline()
+        await stop(server, writer)
+        assert ["rm", "-f", f"axol-job-{JOB}"] in podman_cmd.commands
+    run(body())
+
+
+def test_a_refused_request_removes_nothing(place):
+    async def body():
+        podman_cmd = FakePodman()
+        server, reader, writer = await start(place, FakeSpawn(), podman_cmd)
+        writer.write(b"nope\n")
+        await reader.readline()
+        await stop(server, writer)
+        assert podman_cmd.commands == []
+    run(body())
+
+
+def test_the_time_limit_ends_the_sandbox(place):
+    async def body():
+        spawn, podman_cmd = FakeSpawn(), FakePodman()
+        short = {"files": {**FILES, "seconds": 1}}
+        server, reader, writer = await start(place, spawn, podman_cmd, profiles=short)
+        writer.write(line({"job": JOB, "user": USER, "profile": "files"}))
+        await reader.readline()
+
+        assert await asyncio.wait_for(reader.read(), timeout=3) == b""   # hung up by the launcher
+        assert ["rm", "-f", f"axol-job-{JOB}"] in podman_cmd.commands
+        await stop(server, writer)
+    run(body())
+
+
+async def open_job(place, job, user):
+    reader, writer = await asyncio.open_unix_connection(place / "run" / "launcher.sock")
+    writer.write(line({"job": job, "user": user, "profile": "files"}))
+    return json.loads(await reader.readline()), writer
+
+
+def test_one_person_may_run_two_sandboxes_at_once(place):
+    async def body():
+        server, _, first = await start(place, FakeSpawn())
+        a, w1 = await open_job(place, "1" * 16, USER)
+        b, w2 = await open_job(place, "2" * 16, USER)
+        c, w3 = await open_job(place, "3" * 16, USER)
+        assert (a, b) == ({"ok": True}, {"ok": True})
+        assert c == {"error": "busy: you already have 2 jobs running"}
+        for w in (w1, w2, w3):
+            w.close()
+        await stop(server, first)
+    run(body())
+
+
+def test_axol_runs_at_most_four_sandboxes(place):
+    async def body():
+        users = [f"{i}" * 16 for i in "abcde"]
+        for u in users:
+            (place / "ws" / u).mkdir()
+        server, _, first = await start(place, FakeSpawn())
+        answers, writers = [], []
+        for n, u in enumerate(users):
+            answer, w = await open_job(place, f"{n}" * 16, u)
+            answers.append(answer)
+            writers.append(w)
+        assert answers[:4] == [{"ok": True}] * 4
+        assert answers[4] == {"error": "busy: Axol is running 4 jobs, try again in a moment"}
+        for w in writers:
+            w.close()
+        await stop(server, first)
+    run(body())
+
+
+def test_a_finished_job_frees_its_place(place):
+    async def body():
+        server, _, first = await start(place, FakeSpawn(), per_user=1)
+        a, w1 = await open_job(place, "1" * 16, USER)
+        w1.close()
+        await asyncio.sleep(0.3)                                   # let the launcher tidy up
+        b, w2 = await open_job(place, "2" * 16, USER)
+        assert (a, b) == ({"ok": True}, {"ok": True})
+        w2.close()
+        await stop(server, first)
+    run(body())
+
+
+def test_the_sweep_removes_leftovers_from_a_crash():
+    async def body():
+        podman_cmd = FakePodman(ps_output="aaa111\nbbb222\n")
+        launcher = Launcher(PROFILES_FILES, Path("/nowhere"), run=podman_cmd)
+        assert await launcher.sweep() == 2
+        assert podman_cmd.commands == [
+            ["ps", "-aq", "--filter", "label=axol.job"],
+            ["rm", "-f", "aaa111"],
+            ["rm", "-f", "bbb222"],
+        ]
     run(body())

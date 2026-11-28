@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 import re
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -71,6 +72,7 @@ def podman_args(profile: dict, req: Request, folder: Path) -> list[str]:
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--userns", "keep-id:uid=10001,gid=10001",
         "--memory", profile["memory"], "--cpus", profile["cpus"], "--pids-limit", str(profile["pids"]),
+        "--timeout", str(profile["seconds"]),
         "-v", f"{folder}:/workspace:{profile['workspace']}",
         profile["image"],
     ]
@@ -79,6 +81,14 @@ def podman_args(profile: dict, req: Request, folder: Path) -> list[str]:
 async def podman(args: list[str]) -> asyncio.subprocess.Process:
     return await asyncio.create_subprocess_exec(
         "podman", *args, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+
+
+async def podman_quiet(args: list[str]) -> str:
+    """Run a short podman command (rm, ps) and return what it printed."""
+    proc = await asyncio.create_subprocess_exec(
+        "podman", *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    out, _ = await proc.communicate()
+    return out.decode()
 
 
 async def pump(src: asyncio.StreamReader, dst: asyncio.StreamWriter) -> None:
@@ -100,14 +110,41 @@ async def answer(writer: asyncio.StreamWriter, message: dict) -> None:
 
 
 class Launcher:
-    def __init__(self, profiles: dict, workspace_root: Path, spawn=podman):
+    def __init__(self, profiles: dict, workspace_root: Path, spawn=podman, run=podman_quiet,
+                 per_user: int = 2, total: int = 4):
         self.profiles = profiles
         self.workspace_root = Path(workspace_root)
         self.spawn = spawn
+        self.run = run
+        self.per_user = per_user
+        self.total = total
+        self.running: dict[str, int] = {}
+
+    def take_place(self, user: str) -> None:
+        if self.running.get(user, 0) >= self.per_user:
+            raise Refused(f"busy: you already have {self.per_user} jobs running")
+        if sum(self.running.values()) >= self.total:
+            raise Refused(f"busy: Axol is running {self.total} jobs, try again in a moment")
+        self.running[user] = self.running.get(user, 0) + 1
+
+    def give_back_place(self, user: str) -> None:
+        self.running[user] -= 1
+        if not self.running[user]:
+            del self.running[user]
+
+    async def sweep(self) -> int:
+        """Remove every sandbox left from before (a crash, a power cut). Returns how many."""
+        leftovers = (await self.run(["ps", "-aq", "--filter", "label=axol.job"])).split()
+        for container in leftovers:
+            await self.run(["rm", "-f", container])
+        if leftovers:
+            print(f"[launcher] removed {len(leftovers)} leftover sandbox(es)", flush=True)
+        return len(leftovers)
 
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         """One connection = one sandbox: check, answer, relay, tidy up."""
-        proc = None
+        req = proc = None
+        has_place = False
         try:
             try:
                 line = await reader.readline()
@@ -118,24 +155,35 @@ class Launcher:
             try:
                 req = parse_request(line, self.profiles)
                 folder = user_folder(self.workspace_root, req.user)
+                self.take_place(req.user)
+                has_place = True
             except Refused as e:
                 print(f"[launcher] refused: {e}", flush=True)
                 await answer(writer, {"error": str(e)})
                 return
 
-            proc = await self.spawn(podman_args(self.profiles[req.profile], req, folder))
+            profile = self.profiles[req.profile]
+            proc = await self.spawn(podman_args(profile, req, folder))
             print(f"[launcher] started job {req.job} for user {req.user} ({req.profile})", flush=True)
             await answer(writer, {"ok": True})
 
             to_box = asyncio.create_task(pump(reader, proc.stdin))
             from_box = asyncio.create_task(pump(proc.stdout, writer))
-            done, pending = await asyncio.wait({to_box, from_box}, return_when=asyncio.FIRST_COMPLETED)
+            done, pending = await asyncio.wait(
+                {to_box, from_box}, timeout=profile["seconds"], return_when=asyncio.FIRST_COMPLETED)
+            if not done:
+                print(f"[launcher] job {req.job} reached its time limit", flush=True)
             for task in pending:
                 task.cancel()
         finally:
-            if proc is not None and proc.returncode is None:
-                proc.kill()
+            if proc is not None:
+                await self.run(["rm", "-f", f"axol-job-{req.job}"])
+                if proc.returncode is None:
+                    proc.kill()
                 await proc.wait()
+                print(f"[launcher] stopped job {req.job}", flush=True)
+            if has_place:
+                self.give_back_place(req.user)
             writer.close()
 
 
@@ -149,3 +197,30 @@ async def serve(socket_path: Path, launcher: Launcher) -> asyncio.Server:
     server = await asyncio.start_unix_server(launcher.handle, path=socket_path, limit=MAX_REQUEST)
     os.chmod(socket_path, 0o600)
     return server
+
+
+def main() -> None:
+    """Run by systemd (axol-launcher.service): read this machine's settings, tidy up, serve."""
+    repo = Path(__file__).resolve().parent.parent.parent
+    sys.path.insert(0, str(repo))
+    from deploy.axolctl import read_env
+
+    workspace = read_env(repo / ".env").get("AXOL_WORKSPACE_PATH")
+    if not workspace:
+        sys.exit("[launcher] no AXOL_WORKSPACE_PATH in .env: run ./axol setup first")
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    socket_path = Path(runtime) / "axol" / "launcher.sock"
+    launcher = Launcher(load_profiles(Path(__file__).with_name("profiles.json")), Path(workspace))
+
+    async def run_forever() -> None:
+        await launcher.sweep()
+        server = await serve(socket_path, launcher)
+        print(f"[launcher] listening on {socket_path} for {workspace}", flush=True)
+        async with server:
+            await server.serve_forever()
+
+    asyncio.run(run_forever())
+
+
+if __name__ == "__main__":
+    main()

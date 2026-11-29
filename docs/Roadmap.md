@@ -30,17 +30,20 @@ how far it got.
 |---|---|---|---|
 | 1 | Containers | ✅ done, on `main` | [Containers](Architecture/Containers.md), [ADR-0005](Decisions/ADR-0005-containers.md) |
 | 1b | `./axol` (setup, start, update…) | ✅ done, on `main` | README, [Containers](Architecture/Containers.md) |
-| 2 | People and logins | ✅ built, **waiting for review and merge** | branch `feature/people-and-logins`, [Accounts](Architecture/Accounts.md), [ADR-0006](Decisions/ADR-0006-accounts.md), [spec](superpowers/specs/2026-11-25-people-and-logins-design.md), [plan](superpowers/plans/2026-11-25-people-and-logins.md) |
-| 3 | Job sandboxes | 🔶 **part 1 of 4 in progress** (tasks 1 to 6 of 7 done) | branch `feature/job-sandboxes`, [spec](superpowers/specs/2026-11-26-job-sandboxes-part1-design.md), [plan](superpowers/plans/2026-11-26-job-sandboxes-part1.md) |
+| 2 | People and logins | ✅ done, on `main` (**not reviewed by Stefanos yet**) | [Accounts](Architecture/Accounts.md), [ADR-0006](Decisions/ADR-0006-accounts.md), [spec](superpowers/specs/2026-11-25-people-and-logins-design.md), [plan](superpowers/plans/2026-11-25-people-and-logins.md) |
+| 3 | Job sandboxes | 🔶 **part 1 of 4 in progress** (tasks 1 to 6 of 7 done, on `main`) | [spec](superpowers/specs/2026-11-26-job-sandboxes-part1-design.md), [plan](superpowers/plans/2026-11-26-job-sandboxes-part1.md) |
 | 4 | GPU server | outline only | design §8, §12 |
 | 5 | Watchdog and recovery | outline only | design §7, §10, §12 |
 | 6 | Safe evolution | outline only | design §9, §12 |
 | 7 | The desktop app | outline only | design §11, §12 |
 
-### The branches
-- `feature/job-sandboxes` is built **on top of** `feature/people-and-logins`, which is not merged yet.
-- So **review and merge `feature/people-and-logins` first**. After that, `feature/job-sandboxes` shows only its own commits.
-- Both are Lenos's work. Stefanos co-owns the backend, so both need his review.
+### What's on `main` since 2026-11-25
+- **Projects 2 and 3 (part 1) were merged into `main` on 2026-11-29**, without a separate review, so that work can carry on from `main`.
+- They are Lenos's work. Stefanos co-owns the backend, so **please review them on `main`** and push back where you disagree. A good order:
+  1. [Accounts](Architecture/Accounts.md) and [ADR-0006](Decisions/ADR-0006-accounts.md);
+  2. the part-1 [spec](superpowers/specs/2026-11-26-job-sandboxes-part1-design.md);
+  3. the "Decisions made while building" list below.
+- To see the changes themselves: `git log 17c938b..main`.
 
 ## Project 3, part 1: the sandbox and the launcher
 

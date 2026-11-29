@@ -13,7 +13,7 @@ The repo is a working prototype:
 
 - a React web UI in `web/`, and the harness in `mock_server.py` with its layers in `modules/`;
 - it runs as two locked containers (model and harness), started with `./axol`;
-- it has accounts with each person's own space (in review), and the agent's file tools in a throwaway sandbox per job (in progress).
+- it has accounts with each person's own space, and the agent's file tools in a throwaway sandbox per job (in progress).
 
 **What's done, in progress and planned, and where each is written down: [Roadmap](Roadmap.md).**
 

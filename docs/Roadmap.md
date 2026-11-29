@@ -100,10 +100,67 @@ These are the places where the build added to or changed the plan, with the reas
 
 ### Open points after part 1
 - **Startup time:** measured ten times in the real containers, a median of **0.86 s** from asking to the first answer (sandbox start, MCP handshake, the call); later calls take about 1 ms. The aim was 1.5 s. (In development it was 2.6 s.)
-- **The 50-tool-call stop** is proven by tests, not live with the real model.
+- **The 50-tool-call stop** was also seen live (2026-11-29): the model asked for 51 reads in one reply, 50 ran, the 51st got `error: stopped, job limit reached`, and the job was recorded `stopped` with 50 calls.
 - **An oversized launcher request** was refused but not logged; found in the proof and fixed.
 - **Pinning:** the harness image still uses a tag; pin it by digest, as the sandbox is.
 - **The time server:** it still runs in the harness. It moves into sandboxes with the other MCP servers in part 2.
+
+## Small tasks, ready to pick up
+
+Found while using Axol on 2026-11-29. Each is independent of the projects and can be done
+whenever. Write the tests first.
+
+### Task A: never send the model more than its context window
+**What happened.** Asked to read a 6.7 KB file 30 times, the model asked for 29 reads in one
+reply. All 29 results were then sent back to it: **63,460 tokens** against a window of
+**8,192**. llama.cpp refused, and the UI showed the raw `BadRequestError`.
+
+Worse, the results stay in the chat's saved history, which is sent with every message. So that
+**chat failed on every message after that**, and could only be deleted. Any long chat hits the
+same wall sooner or later: nothing today keeps the request inside the window.
+
+**Proposed fix:**
+- **Know the window.** `ModelConfig` gets `context_tokens` (default 8192). For the local model,
+  compose passes the harness the same `.env` value llama.cpp is started with (`AXOL_CTX_SIZE`),
+  so the two can't drift apart.
+- **Fit before every model call** (a new `modules/context.py` with one function, `fit(messages, budget)`):
+  - estimate the tokens from the characters, on the safe side;
+  - keep back room for the tool list and for the model's thinking and answer;
+  - first, replace the **oldest tool results** with a note the model can read: `[left out to fit
+    the model's context: 6,700 characters. Call the tool again if you need it.]`;
+  - if that's not enough, drop the **oldest whole turns**: a turn always goes complete, never half;
+  - **never drop** the system prompt or the current message;
+  - every tool call keeps its reply, so the history stays valid.
+- **Only what's sent is fitted.** The saved history stays whole, so a chat that's already too
+  big works again.
+- **If the server still refuses** (the estimate was off): try once more with half the room, then
+  stop with a readable message, not the raw error.
+
+**Tests:** a history that fits is sent unchanged; the oldest results go first and the newest
+is kept; every call still has its reply; the saved history isn't changed; old turns go whole;
+the agent sends the fitted copy; a context error from the server becomes a readable message.
+
+### Task B: run a batch of tool calls really in parallel
+**What happens now.** A model may ask for several tools in one reply, and the harness then runs
+them **one after another** (`modules/agent.py`, the `for` loop after "Execute requested tools").
+Fine for file reads (about 1 ms each in a warm sandbox), slow for anything that waits:
+web fetches in part 2, long tools, other MCP servers.
+
+**Proposed fix:**
+- run a batch **concurrently**, at most 8 at a time (an `asyncio.Semaphore`);
+- **the 50-call limit counts before running**: in a batch that would cross it, only the calls
+  under the limit run, and every other call gets `error: stopped, job limit reached`;
+- send each result to the UI **as it finishes**, but add them to the history **in the model's
+  order**;
+- one tool failing or raising mustn't stop the others; each gets its own `error:` reply.
+
+The sandbox side is ready: `SandboxFiles` keeps one MCP session in a task of its own, its start
+is behind a lock, and calls from several tasks share it. A test from part 1 checks that parallel
+calls start only one sandbox.
+
+**Tests:** two slow tools in one reply take about as long as one; the replies are in the model's
+order; a raising tool doesn't stop the others; a batch crossing the limit runs only the calls up
+to it.
 
 ## Project 3, parts 2 to 4
 

@@ -44,6 +44,10 @@ how far it got.
   2. the part-1 [spec](superpowers/specs/2026-11-26-job-sandboxes-part1-design.md);
   3. the "Decisions made while building" list below.
 - To see the changes themselves: `git log 17c938b..main`.
+- **Updating an existing install (the server) to this:** run `./axol update`, **then `./axol start` once**.
+  - `update` runs the *old* `./axol`, which was already loaded before the pull and doesn't know the launcher yet.
+  - `start` then builds the sandbox image, starts the launcher, and restarts the harness with its socket.
+  - If no account exists yet, `start` prints the one-time link for the first admin.
 
 ## Project 3, part 1: the sandbox and the launcher
 

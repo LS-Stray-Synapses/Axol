@@ -5,8 +5,10 @@
 // TypeScript types vanish once the code runs and the socket can send anything.
 
 export interface Usage {
-  input_tokens: number;
-  output_tokens: number;
+  input_tokens: number;   // read by the model over the whole turn (every call)
+  output_tokens: number;  // written by it over the whole turn, thinking included
+  context_tokens?: number;  // the fullest its context window got in one call
+  context_window?: number;  // the window's size, when the model server says
 }
 
 // ---------------------------------------------------------------- server → browser
@@ -55,7 +57,11 @@ const obj: Check = (v) => typeof v === "object" && v !== null && !Array.isArray(
 const optional = (c: Check): Check => (v) => v === undefined || c(v);
 const oneOf = (...xs: unknown[]): Check => (v) => xs.includes(v);
 const usage: Check = (v) =>
-  obj(v) && num((v as Usage).input_tokens) && num((v as Usage).output_tokens);
+  obj(v) &&
+  num((v as Usage).input_tokens) &&
+  num((v as Usage).output_tokens) &&
+  optional(num)((v as Usage).context_tokens) &&
+  optional(num)((v as Usage).context_window);
 
 const modelEntry: Check = (v) =>
   obj(v) &&

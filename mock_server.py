@@ -255,7 +255,8 @@ async def basic(t: Turn, _: str) -> None:
     await t.stream("thinking", "The user said something. I'll answer with a bit of every markdown feature.", chunk=6)
     await asyncio.sleep(0.2)
     await t.stream("text", BASIC_ANSWER)
-    await t.send({"type": "done", "usage": {"input_tokens": 812, "output_tokens": 164}})
+    await t.send({"type": "done", "usage": {"input_tokens": 812, "output_tokens": 164,
+                                             "context_tokens": 976, "context_window": 8192}})
 
 
 async def tools(t: Turn, _: str) -> None:

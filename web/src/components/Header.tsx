@@ -1,5 +1,6 @@
 import { Slot } from "../slots";
 import { useStore } from "../store";
+import { ContextMeter } from "./ContextMeter";
 import { LiveStats } from "./TurnStats";
 
 /** Header entries shown inline; more than this go into a "⋯" menu. */
@@ -26,8 +27,9 @@ export function Header() {
       </span>
       <div className="flex-1" />
       <LiveStats />
+      {usage && <ContextMeter usage={usage} />}
       {usage && (
-        <span data-usage className="shrink-0 font-mono text-xs text-muted" title="tokens used by the last turn">
+        <span data-usage className="shrink-0 font-mono text-xs text-muted" title="tokens the model read (in) and wrote (out) in the last turn, over all its calls">
           in {usage.input_tokens.toLocaleString()} · out {usage.output_tokens.toLocaleString()}
         </span>
       )}

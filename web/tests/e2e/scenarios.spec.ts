@@ -76,7 +76,7 @@ test("basic: thinking, streamed markdown, highlighted code, usage", async ({ pag
   expect(m.role).toBe("assistant");
   expect(m.blocks.map((b) => b.kind)).toEqual(["thinking", "text"]);
   expect(m.blocks[0]).toMatchObject({ kind: "thinking", done: true });
-  expect(m.usage).toEqual({ input_tokens: 812, output_tokens: 164 });
+  expect(m.usage).toEqual({ input_tokens: 812, output_tokens: 164, context_tokens: 976, context_window: 8192 });
 
   const msg = page.locator(`[data-message-id="${m.id}"]`);
   await expect(msg.locator("h2")).toHaveText("A streamed answer");
@@ -84,6 +84,7 @@ test("basic: thinking, streamed markdown, highlighted code, usage", async ({ pag
   // shiki loaded and colored the python block
   await expect(msg.locator("pre code span[style*='color']").first()).toBeVisible();
   await expect(page.locator("[data-usage]")).toContainText("812");
+  await expect(page.locator("[data-context]")).toContainText("976 / 8,192");
   await expect(page.locator("[data-composer]")).toBeEnabled();
 });
 

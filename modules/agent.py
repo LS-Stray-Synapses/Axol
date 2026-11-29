@@ -3,6 +3,8 @@ import json
 import uuid
 import inspect
 
+from .models import fetch_context_window
+
 class Agent():
     def __init__(self, local_tools, mcp_tools, model_name: str, models: dict, messages: list[dict] | None = None):
         self.local_tools = local_tools
@@ -10,6 +12,7 @@ class Agent():
         self.model_name = model_name
         self.models = models
         self.messages = messages if messages is not None else []
+        self._windows: dict[str, int] = {}  # model name → its context window, once known
 
     # `tools` is the turn's own LocalTools (one person's workspace and memory, see
     # modules/userspace.py). The shared self.local_tools is only the fallback.
@@ -31,6 +34,14 @@ class Agent():
             return "\n".join(c.text for c in result.content if hasattr(c, "text"))
         return f"error: unknown tool {name}"
 
+    async def context_window(self, model_name: str) -> int | None:
+        if model_name not in self._windows:
+            window = await fetch_context_window(self.models[model_name].host)
+            if window is None:
+                return None  # ask again next turn (the model may still be loading)
+            self._windows[model_name] = window
+        return self._windows[model_name]
+
     async def run_agent(self, user_message: str, messages: list[dict] | None = None,
                         model_name: str | None = None, tools=None, max_tool_calls: int | None = None):
         """Run one turn. `messages` is the conversation's history (system prompt
@@ -42,6 +53,10 @@ class Agent():
         client = AsyncOpenAI(base_url=cfg.host, api_key=cfg.api_key)
         history.append({"role": "user", "content": user_message})
         calls_run = 0
+        # What this turn cost the model: tokens read and written over all its calls, and the
+        # fullest its context window got in any one call (what's sent plus what it wrote).
+        read = written = fullest = 0
+        reported = False
 
         try:
             while True:
@@ -54,10 +69,17 @@ class Agent():
                     messages=history,
                     tools=self.all_tool_schemas(tools),
                     stream=True,
+                    stream_options={"include_usage": True},
                     reasoning_effort="xhigh"
                 )
 
                 async for chunk in stream:
+                    usage = getattr(chunk, "usage", None)  # in the last chunk, which has no choices
+                    if usage:
+                        reported = True
+                        read += usage.prompt_tokens
+                        written += usage.completion_tokens
+                        fullest = max(fullest, usage.prompt_tokens + usage.completion_tokens)
                     if not chunk.choices:
                         continue
                     delta = chunk.choices[0].delta
@@ -109,7 +131,14 @@ class Agent():
 
                 # No tools requested: finish
                 if not tool_calls:
-                    yield {"type": "done"}
+                    if not reported:
+                        yield {"type": "done"}
+                        return
+                    totals = {"input_tokens": read, "output_tokens": written, "context_tokens": fullest}
+                    window = await self.context_window(model_name or self.model_name)
+                    if window:
+                        totals["context_window"] = window
+                    yield {"type": "done", "usage": totals}
                     return
 
                 # Execute requested tools

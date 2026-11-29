@@ -54,7 +54,7 @@ REQ = Request(job=JOB, user=USER, profile="files")
 def test_podman_args_are_exactly_the_profile(tmp_path):
     folder = tmp_path / USER
     assert podman_args(FILES, REQ, folder) == [
-        "run", "--rm", "-i",
+        "run", "--rm", "-i", "--log-driver", "none",
         "--name", f"axol-job-{JOB}", "--label", f"axol.job={JOB}",
         "--network", "none",
         "--read-only", "--tmpfs", "/tmp:size=64m",
@@ -64,6 +64,13 @@ def test_podman_args_are_exactly_the_profile(tmp_path):
         "-v", f"{folder}:/workspace:rw",
         "localhost/axol-sandbox:latest",
     ]
+
+
+def test_a_sandboxs_output_is_never_logged(tmp_path):
+    # Its output is the MCP traffic: file names and contents. Podman's default log
+    # driver (journald) would keep a copy of every line in the system journal.
+    args = podman_args(FILES, REQ, tmp_path / USER)
+    assert args[args.index("--log-driver") + 1] == "none"
 
 
 def test_the_only_mount_is_the_users_folder(tmp_path):

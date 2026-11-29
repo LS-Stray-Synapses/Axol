@@ -66,6 +66,7 @@ def podman_args(profile: dict, req: Request, folder: Path) -> list[str]:
     """The exact `podman run` arguments for one sandbox, from the profile and the checked request."""
     return [
         "run", "--rm", "-i",
+        "--log-driver", "none",  # its output is file contents: never copy it into the journal
         "--name", f"axol-job-{req.job}", "--label", f"axol.job={req.job}",
         "--network", profile["network"],
         "--read-only", "--tmpfs", "/tmp:size=64m",

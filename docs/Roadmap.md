@@ -31,7 +31,7 @@ how far it got.
 | 1 | Containers | ✅ done, on `main` | [Containers](Architecture/Containers.md), [ADR-0005](Decisions/ADR-0005-containers.md) |
 | 1b | `./axol` (setup, start, update…) | ✅ done, on `main` | README, [Containers](Architecture/Containers.md) |
 | 2 | People and logins | ✅ built, **waiting for review and merge** | branch `feature/people-and-logins`, [Accounts](Architecture/Accounts.md), [ADR-0006](Decisions/ADR-0006-accounts.md), [spec](superpowers/specs/2026-11-25-people-and-logins-design.md), [plan](superpowers/plans/2026-11-25-people-and-logins.md) |
-| 3 | Job sandboxes | 🔶 **part 1 of 4 in progress** (tasks 1 to 5 of 7 done) | branch `feature/job-sandboxes`, [spec](superpowers/specs/2026-11-26-job-sandboxes-part1-design.md), [plan](superpowers/plans/2026-11-26-job-sandboxes-part1.md) |
+| 3 | Job sandboxes | 🔶 **part 1 of 4 in progress** (tasks 1 to 6 of 7 done) | branch `feature/job-sandboxes`, [spec](superpowers/specs/2026-11-26-job-sandboxes-part1-design.md), [plan](superpowers/plans/2026-11-26-job-sandboxes-part1.md) |
 | 4 | GPU server | outline only | design §8, §12 |
 | 5 | Watchdog and recovery | outline only | design §7, §10, §12 |
 | 6 | Safe evolution | outline only | design §9, §12 |
@@ -57,7 +57,7 @@ That container:
 | 3. The launcher (checks, limits, cleanup, sweep) | ✅ | `..d749637` |
 | 4. The job runner in the harness | ✅ | `..050ea65` |
 | 5. Turns become jobs (records, 50 tool calls, 10 minutes, modes) | ✅ | `..02978fb` |
-| 6. Wire it into `./axol` and compose | 🔶 in progress (Lenos, as a lesson) | not committed yet |
+| 6. Wire it into `./axol` and compose | ✅ (proven in the real containers) | `..6d51b75`, plus the log fix |
 | 7. Prove it in the real containers, and write it up | to do | |
 
 **Task 6 in short:**
@@ -88,13 +88,14 @@ These are the places where the build added to or changed the plan, with the reas
   - `error: the sandbox stopped: …` (after a working start).
 - **How the harness holds the sandbox:** the session lives in a task of its own (`SandboxFiles._hold`), because anyio task groups must be entered and left in one task, and the model may call tools in parallel.
 - **Fixed in the launcher:** `proc.wait()` could hang forever when the sandbox's output was unread, so the place was never freed. It now uses `communicate()` with a 10 s limit, and there's a test for it.
+- **Sandboxes are started with `--log-driver none`** (found in the real run, 2026-11-29). A sandbox's output is the MCP traffic: file names and contents. Podman's default log driver (journald) was copying every line into the system journal. The journal now gets only the lifecycle events (create, start, died, remove).
 - **Task 6 changes to the plan:**
   - `axol.service` uses `Wants=` and `After=` the launcher, **not** `Requires=`. Tested: with `Requires=`, a launcher crash and auto-restart, or `update`'s restart, also restarts all of Axol (compose down and up) mid-chat. A launcher outage is already reported per job as an error.
   - The launcher runs from the repo on the host, so its files are **not** an image input. `deploy/launcher/` and `deploy/axolctl.py` (the launcher imports from it) trigger a launcher restart instead.
   - The launcher's unit makes the socket folder before starting (`ExecStartPre`). After it stops, it removes every `label=axol.job` container (`ExecStopPost`, measured at 0.19 s).
 
 ### Open points in part 1
-- **Startup time:** the first file-tool call took **2.6 s** (sandbox start plus the MCP handshake); every call after that takes 3 ms. The spec aims for 1.5 s. Measure properly in Task 7.
+- **Startup time:** the first file-tool call took 2.6 s in development, and **1.0 s in the real containers** (2026-11-29: sandbox start plus the MCP handshake); every call after that takes 2 ms. The spec aims for 1.5 s. Task 7 records it properly.
 - **The time server:** it still runs in the harness. It moves into sandboxes with the other MCP servers in part 2.
 
 ## Project 3, parts 2 to 4

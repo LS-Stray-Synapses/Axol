@@ -233,15 +233,15 @@
     - `update` restarts the launcher when `deploy/launcher/` changed.
   - **Compose:** the harness gets `AXOL_JOBS: sandbox` and the volume `${XDG_RUNTIME_DIR:?…}/axol:/run/axol`.
 
-- [ ] **Step 1:** Write the tests:
+- [x] **Step 1:** Write the tests:
   - `test_launcher_unit_runs_the_launcher_from_the_repo`;
   - `test_axol_unit_needs_the_launcher`;
   - `test_sandbox_or_launcher_changes_need_a_rebuild`;
   - `test_compose_gives_the_harness_the_socket_and_sandbox_mode` (parse `compose.yaml` as text: the `/run/axol` mount and `AXOL_JOBS: sandbox` are present).
-- [ ] **Step 2:** Run them: FAIL.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** Run `.venv/bin/pytest -q`: all pass. Then `./axol setup --yes`, `./axol start` and `./axol status` show both containers healthy and the launcher active.
-- [ ] **Step 5:** Commit: "./axol runs the launcher; compose hands the harness its socket".
+- [x] **Step 2:** Run them: FAIL.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Run `.venv/bin/pytest -q`: all pass. Then `./axol setup --yes`, `./axol start` and `./axol status` show both containers healthy and the launcher active.
+- [x] **Step 5:** Commit: "./axol runs the launcher; compose hands the harness its socket".
 
 ### Task 7: Prove it and explain it
 

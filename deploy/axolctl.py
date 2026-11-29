@@ -551,6 +551,12 @@ def build_sandbox() -> int:
                            "-t", SANDBOX_IMAGE, "."], cwd=REPO).returncode
 
 
+def up_args(have_images: bool, build: bool) -> list[str]:
+    """compose's arguments. A build must also recreate the containers: podman-compose
+    otherwise leaves running ones on the old image."""
+    return ["up", "-d"] if have_images and not build else ["up", "-d", "--build", "--force-recreate"]
+
+
 def cmd_start(args) -> int:
     if not ENV_FILE.is_file():
         print("No settings yet: run ./axol setup first.")
@@ -566,7 +572,7 @@ def cmd_start(args) -> int:
                       for i in ("axol-llama", "axol-harness"))
     if not have_images:
         print("Building the images first (the first time: ~5.6 GB download, a few minutes)…")
-    rc = compose("up", "-d", *([] if have_images and not args.build else ["--build"]))
+    rc = compose(*up_args(have_images, args.build))
     if rc != 0:
         return rc
     env = read_env(ENV_FILE)

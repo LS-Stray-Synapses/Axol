@@ -301,3 +301,11 @@ def test_a_silent_socket_is_not_answering(short_dir):
         silent.listen(1)  # accepts the connection, then never says a word
 
         assert not axolctl.launcher_answers(path, timeout=0.3)
+
+
+def test_a_rebuild_replaces_the_running_containers():
+    # podman-compose builds the new image but keeps running containers on the old one
+    # unless told to recreate them, so ./axol rebuild and ./axol update would change nothing.
+    assert axolctl.up_args(have_images=True, build=True) == ["up", "-d", "--build", "--force-recreate"]
+    assert axolctl.up_args(have_images=False, build=False) == ["up", "-d", "--build", "--force-recreate"]
+    assert axolctl.up_args(have_images=True, build=False) == ["up", "-d"]

@@ -189,6 +189,7 @@ The fork is compiled as one static binary, for this GPU only (`sm_120a`), **with
 | UI shows "Not connected", log says `[ws] refused connection from origin …` | the page's address isn't in `AXOL_ALLOWED_ORIGINS` | add it, or open the UI at `http://127.0.0.1:8000` |
 | Build fails on `ui-assets` / `download dist.tar.gz` | llama.cpp tries to download its chat page during the build | `-DLLAMA_USE_PREBUILT_UI=OFF` (already set) |
 | A benchmark is suddenly 15% slower | the GPU's power state at that moment | measure back to back, several times, before changing anything |
+| `./axol rebuild` prints `Error: removing container … rootless netns: kill network process: permission denied` | harmless: rootless Podman tidying up the old container's network. The new containers start normally; check with `./axol status` |
 
 ## Not covered yet
 

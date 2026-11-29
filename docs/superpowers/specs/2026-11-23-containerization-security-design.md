@@ -392,15 +392,23 @@ Each machine needs its own model settings. The laptop (RTX 5060, 8 GB) and the s
 Stage 1 (`./axol tune` with its tests) can be done any time. Stage 2 (applying from the UI) comes with project 4.
 
 ### Track: managing the context (Lenos 2026-11-29)
-The model sees at most its context window (8K tokens on the laptop), and a long chat or a big tool result must still work. In order:
+The model sees at most its context window (8K tokens on the laptop), and a long chat, a big tool result or a long job must still work. **How is deliberately left open.** Likely ingredients, to be tried and compared rather than picked now:
+- **compacting:** summarising older parts into a short note;
+- **leaving things out:** old tool results, old turns, or anything that can be fetched again;
+- **a new agent with a fresh context** for a sub-task, which hands back only its result;
+- **retrieval:** keeping notes and pulling in only the relevant parts.
 
-1. **Never overflow** (Roadmap task A): fit what's sent; the saved history stays whole.
-2. **Show it:** a meter in the chat, e.g. `4.5K / 8K`, from the harness's estimate, so people see a chat getting full.
-3. **Compact:** when a chat nears its window, the model summarises the oldest turns into a short note that takes their place in what's sent. The full history stays saved, and the summary is marked as one.
-4. **Long jobs** (project 5): a notes file the agent keeps for a project, finished steps summarised, and retrieval of the relevant parts instead of everything ([Use Cases](../../Architecture/Use%20Cases.md) 4.2).
-5. **Adjustable** (project 6): the strategy (what to drop, when to summarise, how much room to keep) becomes a setting per model, which Axol may tune and benchmark through §9.
+Which mix works is something to measure (project 6's benchmarks), per model.
 
-The context size each machine can afford comes from the tuning track.
+**The simple implementation, first:**
+1. **Show it.** A context meter in the chat header (`context 4,512 / 8,192` and a bar, amber from 70%, red from 90%). The number is what llama.cpp reports for each call, and the window comes from its `/props`. ✅ done 2026-11-29.
+2. **Never overflow** (Roadmap task A). Before each model call, fit what's sent:
+   - leave out the oldest tool results first, each with a note the model can read;
+   - then drop the oldest whole turns;
+   - never drop the system prompt or the current message;
+   - the saved history stays whole.
+
+Everything after that (summaries, sub-agents, retrieval, a strategy per model that Axol may tune through §9) waits until we know more. Long jobs (project 5) and Axol improving itself (project 6) are where it'll matter most. The window each machine can afford comes from the tuning track.
 
 ## 13. Decided by Lenos
 - Two containers to start: llama.cpp alone, harness + UI together.

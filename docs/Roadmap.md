@@ -38,7 +38,7 @@ how far it got.
 | 7 | The desktop app | outline only | design §11, §12 |
 | 8 | Windows and macOS (**the last goal**) | outline only | design §12, project 8 |
 | — | Track: fitting every machine (`./axol tune`, a settings screen) | planned; stage 1 can start any time | design §12, below |
-| — | Track: managing the context | planned; step 1 is task A | design §12, below |
+| — | Track: managing the context | the meter ✅; task A next; the method is left open | design §12, below |
 
 ### What's on `main` since 2026-11-25
 - **Projects 2 and 3 (part 1) were merged into `main` on 2026-11-29**, without a separate review, so that work can carry on from `main`.
@@ -182,14 +182,18 @@ settings, and today the only one is a guess in `./axol setup` ("8192 fits 8 GB")
   in use and the last results. It can re-tune or apply a choice through the GPU server. The
   harness itself never restarts the model: it can't start containers.
 
-**Managing the context.**
-1. Never overflow (task A).
-2. A meter in the chat (`4.5K / 8K`).
-3. Summarise the oldest turns when a chat nears its window, keeping the saved history whole.
-4. A notes file and retrieval for long jobs (project 5).
-5. The strategy becomes a per-model setting that Axol may tune (project 6).
+**Managing the context.** *How* is left open on purpose. It may be compacting (summaries),
+leaving things out (old tool results, old turns), handing a sub-task to a new agent with a fresh
+context that returns only its result, or retrieval; probably a mix, measured per model.
 
-The window each machine can afford comes from `./axol tune`.
+The simple implementation comes first:
+1. **The meter** ✅ (2026-11-29): `context 4,512 / 8,192` in the chat header, with a bar that
+   turns amber at 70% and red at 90%, next to `in · out` (what the model read and wrote in the
+   turn). The numbers come from llama.cpp itself (`usage` on every call, the window from
+   `/props`).
+2. **Never overflow:** task A above.
+
+The rest waits until we know more. The window each machine can afford comes from `./axol tune`.
 
 ## Project 3, parts 2 to 4
 
@@ -240,4 +244,18 @@ These were made on the two branches; read them before coding:
 - **The tool rule:** never raise; return text, starting with `error:` when something went wrong.
 - **Limits:** per job, 50 tool calls and 10 minutes. `read_file` reads at most 50 KB. A sandbox message is at most 1 MB.
 - **The launcher** ([deploy/launcher/launcher.py](../deploy/launcher/launcher.py)) runs on the host, stdlib only, and never takes a path, image, flag or mount from the harness. Its profiles are in [deploy/launcher/profiles.json](../deploy/launcher/profiles.json).
-- **Test counts at `02978fb`:** Python 188, UI 109, browser 22. See the README's "Checks".
+- **Usage:** every model call asks for usage (`stream_options.include_usage`). The turn's
+  `done` event carries `usage`:
+  - `input_tokens` and `output_tokens`, over all its calls;
+  - `context_tokens`, the fullest the window got;
+  - `context_window`, from llama.cpp's `/props`.
+
+  Both context fields are optional, for servers that don't report them.
+- **`./axol rebuild` and `./axol update` recreate the containers** (`--force-recreate`).
+  Until 2026-11-29 they built the new image, but podman-compose kept running containers on
+  the old one, so an update changed nothing until the next stop and start.
+- **The harness image has only `requirements.txt`.** The dev venv also has the test tools
+  (`requirements-dev.txt`, which brings `httpx`), so a module that imports one of those passes
+  every test but crashes the container. That happened once (2026-11-29), so build and start the
+  image after adding an import.
+- **Test counts on 2026-11-29:** Python 206, UI 116, browser 22. See the README's "Checks".

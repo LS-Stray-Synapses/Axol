@@ -335,6 +335,73 @@ Plugin trust levels with locked core rows (§9.1), a sandboxed plugin host for A
 ### Project 7: The desktop app
 App window with a loading screen. Connect-to-server or run-locally modes. Containers started and stopped hidden. Installer that checks for Docker/Podman and the GPU. The window technology (e.g. Tauri, Electron, a browser in app mode) is decided at the start of this project. *Could move earlier, after project 1, if a nicer start matters before multi-user. It only depends on 1.7.*
 
+### Project 8: Windows and macOS (the last goal, Lenos 2026-11-29)
+Axol installs and runs on Windows and macOS, as it does on Linux. Today only the containers are portable: the host side is Linux-only (rootless Podman, systemd user services, NVIDIA's CDI, a unix socket under `$XDG_RUNTIME_DIR`).
+
+What has to change:
+- **Containers:** on both systems Podman runs them inside a small Linux VM (`podman machine`). One option keeps the host side identical: run the **launcher inside that VM**, which has systemd, so the walls stay exactly as on Linux, and only `./axol` talks to the VM.
+- **GPU, Windows:** NVIDIA's CUDA through WSL2. Check that the VM sees the GPU and that the model image runs unchanged.
+- **GPU, Mac:** there's no CUDA; the GPU is Apple's (Metal), and containers in the VM can't use it directly. The options:
+  - **llama.cpp natively on the host with Metal**, outside any container. This weakens the model's walls, so it needs its own threat-model rows.
+  - **Podman's libkrun VM with GPU passthrough** (Vulkan), which keeps the container but is newer.
+
+  Decided at the start of the project, after measuring speed.
+- **Services:** systemd's role is played by the VM's own systemd (if the launcher lives there), or by launchd on Mac and a Windows service on Windows.
+- **`./axol`** is Python and runs on both. Windows also needs a `axol.cmd` (or PowerShell) next to the `axol` shell script, and different paths for `.env`, data and the socket.
+- **Tuning** (the track below) needs a GPU probe for each system: `nvidia-smi` on Windows, and Apple's unified memory on Mac.
+- **Tests:** the pure parts of `./axol` and the launcher run in CI on Windows and macOS. Each system also gets the containers' "Proven" checklist once, by hand.
+
+Depends on: project 7 (the app and its installer are where most of this shows), and the tuning track.
+
+### Track: fitting every machine (Lenos 2026-11-29)
+Each machine needs its own model settings. The laptop (RTX 5060, 8 GB) and the server (RTX 5080, 16 GB) can't share one `.env`. Today `./axol setup` asks for the context size with a default ("8192 fits 8 GB") and nothing measures it. **`./axol tune`** finds the best values for this machine by measuring them.
+
+- **What it tunes** (llama.cpp's `LLAMA_ARG_*`):
+  - the context size;
+  - the KV cache type (`f16`, `q8_0`; a quantized cache roughly halves its memory, so the context can grow, at some cost in quality);
+  - the GPU layers;
+  - the batch sizes (prompt speed);
+  - the parallel slots (each slot gets `context / slots`).
+- **What it measures** for each candidate:
+  - does it load at all (no out-of-memory);
+  - the VRAM used, and the headroom left (`nvidia-smi`);
+  - the generation speed with a short history and with a full one (speed drops as the context fills);
+  - the time to the first token for a full window;
+  - optionally, a small fixed set of questions, compared with the `f16` answers, to catch quality loss.
+- **How it chooses:** the **largest context that still meets the floors**, which are set in `.env` with defaults:
+  - at least 15 tokens/s with a full window;
+  - the first token within 20 s;
+  - at least 1 GB of VRAM left free. That matters most on a laptop, whose desktop also uses the GPU.
+- **How it runs:**
+  - the image ships only `llama-server`, so tune starts it with each candidate and times real requests (or the build adds `llama-bench`);
+  - it runs while Axol is stopped, because it restarts the model;
+  - it writes the chosen values to `.env`, and keeps the whole results table in the data folder (`tune/<date>.json`);
+  - `doctor` warns when the GPU, the driver or the model file changed since the last tune;
+  - it measures back to back, several times, because one reading can be a fluke (we've seen one).
+- **One value, two readers:** the harness gets the same context size (task A), so what it sends always fits what llama.cpp was started with.
+- **Tests:**
+  - the choosing rule on recorded measurements (an 8 GB laptop and a 16 GB server as fixtures: each gets its own settings, and a run that ran out of memory is never picked);
+  - parsing `nvidia-smi`'s memory output;
+  - writing `.env` without touching other settings;
+  - one slow, opt-in test that runs a real short tune on the GPU (skipped by default).
+- **A settings screen in the UI** (admins only): it shows this machine's GPU, the values in use, the last tune's table and the speeds measured.
+  - **Before project 4** it's read-only, with "run `./axol tune`".
+  - **In project 4** the GPU server owns the models' launch settings and the VRAM budget, so the screen can ask it to re-tune or apply a choice from the measured table.
+  - **The harness itself never restarts the model or edits `.env`.** It can't start containers, by design (§5).
+
+Stage 1 (`./axol tune` with its tests) can be done any time. Stage 2 (applying from the UI) comes with project 4.
+
+### Track: managing the context (Lenos 2026-11-29)
+The model sees at most its context window (8K tokens on the laptop), and a long chat or a big tool result must still work. In order:
+
+1. **Never overflow** (Roadmap task A): fit what's sent; the saved history stays whole.
+2. **Show it:** a meter in the chat, e.g. `4.5K / 8K`, from the harness's estimate, so people see a chat getting full.
+3. **Compact:** when a chat nears its window, the model summarises the oldest turns into a short note that takes their place in what's sent. The full history stays saved, and the summary is marked as one.
+4. **Long jobs** (project 5): a notes file the agent keeps for a project, finished steps summarised, and retrieval of the relevant parts instead of everything ([Use Cases](../../Architecture/Use%20Cases.md) 4.2).
+5. **Adjustable** (project 6): the strategy (what to drop, when to summarise, how much room to keep) becomes a setting per model, which Axol may tune and benchmark through §9.
+
+The context size each machine can afford comes from the tuning track.
+
 ## 13. Decided by Lenos
 - Two containers to start: llama.cpp alone, harness + UI together.
 - Approach B (per-job sandboxes), built in stages.
@@ -353,6 +420,8 @@ App window with a loading screen. Connect-to-server or run-locally modes. Contai
 - The server is a separate machine (RTX 5080 16 GB, 64 GB RAM, Ubuntu) at Lenos's place, woken by Wake-on-LAN, reached over NordVPN Meshnet. The admin can change.
 - Everything stays a plugin, with trust levels: core plugins locked; Axol-written code runs outside the core (§9.1).
 - The app can connect to a server or run locally.
+- Each machine gets its own model settings, found by measuring (`./axol tune`), and the context is managed so a long chat or a big result never breaks the model call (2026-11-29).
+- Windows and macOS support is the last goal: project 8 (2026-11-29).
 
 ## 14. Left to the builder
 Exact base images and versions, names of services/networks/volumes, folder layout on the host, the library for logins, the egress-filter mechanism, the benchmark scoring formula, the watchdog thresholds, and the app's window technology. Each gets chosen in its project's plan, with the reason written down.

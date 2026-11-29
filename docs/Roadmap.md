@@ -36,6 +36,9 @@ how far it got.
 | 5 | Watchdog and recovery | outline only | design §7, §10, §12 |
 | 6 | Safe evolution | outline only | design §9, §12 |
 | 7 | The desktop app | outline only | design §11, §12 |
+| 8 | Windows and macOS (**the last goal**) | outline only | design §12, project 8 |
+| — | Track: fitting every machine (`./axol tune`, a settings screen) | planned; stage 1 can start any time | design §12, below |
+| — | Track: managing the context | planned; step 1 is task A | design §12, below |
 
 ### What's on `main` since 2026-11-25
 - **Projects 2 and 3 (part 1) were merged into `main` on 2026-11-29**, without a separate review, so that work can carry on from `main`.
@@ -162,6 +165,32 @@ calls start only one sandbox.
 order; a raising tool doesn't stop the others; a batch crossing the limit runs only the calls up
 to it.
 
+## Two tracks that run alongside the projects
+
+Both were asked for on 2026-11-29. The details are in the design (§12, after project 8).
+
+**Fitting every machine.** The laptop (8 GB) and the server (16 GB) need different model
+settings, and today the only one is a guess in `./axol setup` ("8192 fits 8 GB").
+- **Stage 1, any time:** `./axol tune` measures candidates on this machine and writes the best
+  to `.env`, keeping the whole results table. It tries context size, KV cache type, batch sizes
+  and parallel slots. It measures whether each loads, the VRAM headroom, the speed with a short
+  and a full context, and the time to the first token. It picks **the largest context that
+  still meets the floors**: 15 tokens/s, the first token within 20 s, 1 GB of VRAM free.
+  - *Tests:* the choosing rule on recorded laptop and server measurements; parsing `nvidia-smi`;
+    `.env` writing; one opt-in test on the real GPU.
+- **Stage 2, with project 4:** an admin **settings screen** shows this machine's GPU, the values
+  in use and the last results. It can re-tune or apply a choice through the GPU server. The
+  harness itself never restarts the model: it can't start containers.
+
+**Managing the context.**
+1. Never overflow (task A).
+2. A meter in the chat (`4.5K / 8K`).
+3. Summarise the oldest turns when a chat nears its window, keeping the saved history whole.
+4. A notes file and retrieval for long jobs (project 5).
+5. The strategy becomes a per-model setting that Axol may tune (project 6).
+
+The window each machine can afford comes from `./axol tune`.
+
 ## Project 3, parts 2 to 4
 
 | Part | What | Notes |
@@ -174,14 +203,15 @@ These are planned in project 3, but they need something else built first:
 - **Disk quotas** (G6): enforced by the operating system per user, before any profile that can write a lot (running code, downloads).
 - **Files in and out of jobs by reference:** the model sees `report.pdf, 3.2 MB` and a preview, never the bytes. Uploads land in an inbox, outputs in an outbox the UI offers to download, and a web job's outbox is mounted read-only into the next files job. *Needs first:* quotas, size limits per profile, and file-type checks. See design §12, project 3.
 
-## Projects 4 to 7, and the gaps they must close
+## Projects 4 to 8, and the gaps they must close
 
 | Project | What (design §12) | Also planned for it |
 |---|---|---|
 | 4. GPU server | its own service, an approved model list, then swapping, then several workers; a fair queue; readiness and ETA; checksums before loading; other backends (Ollama, APIs) | **GPU leases** (G1): the GPU server stays the only owner of the GPU and lends it to a training job. **Adapters** as units (G3). |
 | 5. Watchdog and recovery | detectors; retry → fallback → stop and report; last-known-good; snapshots; resume interrupted jobs without repeating side effects (§7.1); kill switch; off-machine backups; updates with rollback | **Pausing a demanding job** so someone else's work runs, then continuing it (§7.2), on the same resume mechanism. The automatic pause policy needs project 4's queue. Scheduled jobs (G7), proposed here. |
 | 6. Safe evolution | plugin trust levels, a sandboxed plugin host, a versioned adjustable layer, safety tests as a gate, benchmarks, approval, rollback | A **model lifecycle** (G2: candidate → approved → live → retired). **Trained models owned like their data** (G4, design §6). |
-| 7. The desktop app | an app window with a loading screen, connect-to-server or run-locally, an installer | Windows and Mac (below) |
+| 7. The desktop app | an app window with a loading screen, connect-to-server or run-locally, an installer | the settings screen's home, if not earlier |
+| 8. Windows and macOS (**the last goal**) | Axol installs and runs on both. Podman runs containers in a Linux VM on each; the launcher could live in that VM, so the walls stay as on Linux. The GPU: CUDA through WSL2 on Windows; Metal on Mac, where containers can't use the GPU directly, so native llama.cpp (weaker walls) or libkrun's GPU passthrough is decided by measuring. Services, paths, and an `axol.cmd`. CI for both | the tuning track, with a GPU probe per system |
 
 Two gaps are already rules everywhere:
 - **Only GGUF and safetensors model files** are ever loaded (G9, design §5.3 item 5).
@@ -194,12 +224,7 @@ Two gaps have no project yet:
 Their likely home is the code profile (project 3, after part 2). See [Use Cases](Architecture/Use%20Cases.md).
 
 ## Not decided yet
-- **Windows and Mac.** Today Axol runs on Linux only: rootless Podman, systemd user services, and the GPU through NVIDIA's CDI. The containers would run elsewhere, but the host side would not.
-  - On Mac and Windows, Podman runs inside a Linux VM.
-  - The GPU works differently: WSL2 on Windows, and no CUDA on Mac.
-  - The systemd services would become launchd or Windows services.
-
-  Lenos asked about it (2026-11-26). Nothing is planned yet; it fits best with project 7.
+- **How Macs run the model** (project 8): native llama.cpp with Metal, or a container with libkrun's GPU passthrough. Measure first.
 - **Trusted projects** that may combine internet and files, with approval (design §6, "later").
 
 ## Changes for anyone working on the backend

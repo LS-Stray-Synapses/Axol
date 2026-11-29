@@ -253,18 +253,18 @@
   - the roadmap design, §12 project 3: "part 1 done";
   - the spec's status.
 
-- [ ] **Step 1:** In the running containers, go through the spec's "Done when" 1 to 8, recording each command and its output.
+- [x] **Step 1:** In the running containers, go through the spec's "Done when" 1 to 8, recording each command and its output.
   - Use a test user made through the People tab.
   - For item 2: `podman exec` into a live sandbox, and run `python -c` with a socket connect to `1.1.1.1:443` and to `axol-llama:8080`. Both must fail.
   - For item 3: `ls /` in the sandbox, and check that the other user's id and `axol.db` are absent.
   - For item 4: `socat` or `python` to the socket, with the bad requests from Task 3.
   - For item 7: time the start, ten times.
-- [ ] **Step 2:** Write `Sandboxes.md`, for someone new to it:
+- [x] **Step 2:** Write `Sandboxes.md`, for someone new to it:
   - the turn walkthrough (one message → job → sandbox);
   - the walls and what each one stops;
   - the two modes;
   - how to see sandboxes (`podman ps --filter label=axol.job`, `journalctl --user -u axol-launcher`);
   - the proof results.
-- [ ] **Step 3:** Write ADR-0007 (the launcher on the host, one container per job, plain containers for now, MCP over the socket, memory and time kept in the core). Add four rows to the threat model: a broken harness, a sandbox escape, a runaway job, and a launcher flooded with requests. Update the road tables.
-- [ ] **Step 4:** Run the full test suite once more: everything passes.
-- [ ] **Step 5:** Commit: "Docs: how job sandboxes work and why, ADR-0007, threat model after project 3 part 1".
+- [x] **Step 3:** Write ADR-0007 (the launcher on the host, one container per job, plain containers for now, MCP over the socket, memory and time kept in the core). Add four rows to the threat model: a broken harness, a sandbox escape, a runaway job, and a launcher flooded with requests. Update the road tables.
+- [x] **Step 4:** Run the full test suite once more: everything passes.
+- [x] **Step 5:** Commit: "Docs: how job sandboxes work and why, ADR-0007, threat model after project 3 part 1".

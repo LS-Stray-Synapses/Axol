@@ -38,3 +38,4 @@ The repo is a working prototype:
 5. [Secure Axol](Architecture/Secure%20Axol.md): where the project is going, in plain words
 6. [Running Axol in containers](Architecture/Containers.md): how, and why each part is the way it is
 7. [Accounts](Architecture/Accounts.md): logins, invites, roles, and each person's own space
+8. [Sandboxes](Architecture/Sandboxes.md): where the agent's tools run, one throwaway container per job

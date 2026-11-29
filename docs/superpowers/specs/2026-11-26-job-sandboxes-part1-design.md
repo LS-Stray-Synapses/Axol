@@ -1,6 +1,6 @@
 # Job sandboxes, part 1: the sandbox and the launcher
 
-**Status:** draft, 2026-11-26. Part 1 of project 3 in the [roadmap](2026-11-23-containerization-security-design.md).
+**Status:** done, 2026-11-29 (proven in the real containers: [Sandboxes](../../Architecture/Sandboxes.md), [ADR-0007](../../Decisions/ADR-0007-job-sandboxes.md)). Designed 2026-11-26. Part 1 of project 3 in the [roadmap](2026-11-23-containerization-security-design.md).
 
 ## Why
 

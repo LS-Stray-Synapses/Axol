@@ -31,7 +31,7 @@ how far it got.
 | 1 | Containers | ✅ done, on `main` | [Containers](Architecture/Containers.md), [ADR-0005](Decisions/ADR-0005-containers.md) |
 | 1b | `./axol` (setup, start, update…) | ✅ done, on `main` | README, [Containers](Architecture/Containers.md) |
 | 2 | People and logins | ✅ done, on `main` (**not reviewed by Stefanos yet**) | [Accounts](Architecture/Accounts.md), [ADR-0006](Decisions/ADR-0006-accounts.md), [spec](superpowers/specs/2026-11-25-people-and-logins-design.md), [plan](superpowers/plans/2026-11-25-people-and-logins.md) |
-| 3 | Job sandboxes | 🔶 **part 1 of 4 in progress** (tasks 1 to 6 of 7 done, on `main`) | [spec](superpowers/specs/2026-11-26-job-sandboxes-part1-design.md), [plan](superpowers/plans/2026-11-26-job-sandboxes-part1.md) |
+| 3 | Job sandboxes | 🔶 **part 1 of 4 done** (2026-11-29, on `main`); parts 2 to 4 next | [Sandboxes](Architecture/Sandboxes.md), [ADR-0007](Decisions/ADR-0007-job-sandboxes.md), [spec](superpowers/specs/2026-11-26-job-sandboxes-part1-design.md), [plan](superpowers/plans/2026-11-26-job-sandboxes-part1.md) |
 | 4 | GPU server | outline only | design §8, §12 |
 | 5 | Watchdog and recovery | outline only | design §7, §10, §12 |
 | 6 | Safe evolution | outline only | design §9, §12 |
@@ -65,7 +65,7 @@ That container:
 | 4. The job runner in the harness | ✅ | `..050ea65` |
 | 5. Turns become jobs (records, 50 tool calls, 10 minutes, modes) | ✅ | `..02978fb` |
 | 6. Wire it into `./axol` and compose | ✅ (proven in the real containers) | `..6d51b75`, plus the log fix |
-| 7. Prove it in the real containers, and write it up | to do | |
+| 7. Prove it in the real containers, and write it up | ✅ | the proof is in [Sandboxes](Architecture/Sandboxes.md), "Proven" |
 
 **Task 6 in short:**
 - `./axol start` builds the sandbox image when it's missing;
@@ -75,10 +75,7 @@ That container:
 - `status` and `doctor` report the launcher;
 - `update` restarts the launcher when its files change.
 
-**Task 7:** the spec's "Done when" checklist, run in the real containers. Then:
-- `Architecture/Sandboxes.md` (the README already links to it);
-- ADR-0007;
-- the threat-model rows and the road tables.
+**Task 7:** the spec's "Done when" checklist was run in the real containers (2026-11-29), and written up in [Sandboxes](Architecture/Sandboxes.md), [ADR-0007](Decisions/ADR-0007-job-sandboxes.md) and the [Threat Model](Architecture/Threat%20Model.md) (rows 17 to 21).
 
 ### Decisions made while building
 These are the places where the build added to or changed the plan, with the reason for each.
@@ -101,8 +98,11 @@ These are the places where the build added to or changed the plan, with the reas
   - The launcher runs from the repo on the host, so its files are **not** an image input. `deploy/launcher/` and `deploy/axolctl.py` (the launcher imports from it) trigger a launcher restart instead.
   - The launcher's unit makes the socket folder before starting (`ExecStartPre`). After it stops, it removes every `label=axol.job` container (`ExecStopPost`, measured at 0.19 s).
 
-### Open points in part 1
-- **Startup time:** the first file-tool call took 2.6 s in development, and **1.0 s in the real containers** (2026-11-29: sandbox start plus the MCP handshake); every call after that takes 2 ms. The spec aims for 1.5 s. Task 7 records it properly.
+### Open points after part 1
+- **Startup time:** measured ten times in the real containers, a median of **0.86 s** from asking to the first answer (sandbox start, MCP handshake, the call); later calls take about 1 ms. The aim was 1.5 s. (In development it was 2.6 s.)
+- **The 50-tool-call stop** is proven by tests, not live with the real model.
+- **An oversized launcher request** was refused but not logged; found in the proof and fixed.
+- **Pinning:** the harness image still uses a tag; pin it by digest, as the sandbox is.
 - **The time server:** it still runs in the harness. It moves into sandboxes with the other MCP servers in part 2.
 
 ## Project 3, parts 2 to 4

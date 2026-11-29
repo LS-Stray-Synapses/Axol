@@ -196,7 +196,7 @@ def test_a_refused_request_gets_the_reason_and_no_sandbox(place):
     run(body())
 
 
-def test_a_huge_first_line_is_refused(place):
+def test_a_huge_first_line_is_refused(place, capsys):
     async def body():
         spawn = FakeSpawn()
         server, reader, writer = await start(place, spawn)
@@ -207,6 +207,7 @@ def test_a_huge_first_line_is_refused(place):
         assert spawn.calls == []
         await stop(server, writer)
     run(body())
+    assert "[launcher] refused: request too long" in capsys.readouterr().out  # every refusal is logged
 
 
 def test_hanging_up_ends_the_sandbox(place):

@@ -10,3 +10,4 @@ Each significant design decision gets a numbered ADR: `ADR-NNNN-short-title.md`,
 | 0004 | [Per-conversation sessions: the server owns what the model saw](ADR-0004-per-conversation-sessions.md) | proposed |
 | 0005 | [Run Axol as two rootless, internal-only containers](ADR-0005-containers.md) | accepted |
 | 0006 | [Accounts inside Axol, always required](ADR-0006-accounts.md) | accepted |
+| 0007 | [A throwaway container per job, started by a host launcher](ADR-0007-job-sandboxes.md) | accepted |

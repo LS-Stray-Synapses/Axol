@@ -150,6 +150,7 @@ class Launcher:
             try:
                 line = await reader.readline()
             except ValueError:  # longer than MAX_REQUEST
+                print("[launcher] refused: request too long", flush=True)
                 await answer(writer, {"error": "request too long"})
                 return
 

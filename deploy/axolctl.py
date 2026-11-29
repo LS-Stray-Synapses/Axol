@@ -21,9 +21,11 @@ Why each piece exists: docs/Architecture/Containers.md
 import argparse
 import hashlib
 import ipaddress
+import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -36,6 +38,8 @@ ENV_FILE = REPO / ".env"
 HOME = Path.home()
 STORAGE_CONF = HOME / ".config" / "containers" / "storage.conf"
 UNIT_FILE = HOME / ".config" / "systemd" / "user" / "axol.service"
+LAUNCHER_UNIT = HOME / ".config" / "systemd" / "user" / "axol-launcher.service"
+SANDBOX_IMAGE = "localhost/axol-sandbox:latest"
 
 # The model image is built on CUDA 13.2.1, so the driver must support at least 13.2.
 MIN_DRIVER_CUDA = (13, 2)
@@ -125,13 +129,24 @@ def env_text(values: dict[str, str]) -> str:
 
 
 # Changes under these paths end up inside an image, so they need a rebuild.
-IMAGE_INPUTS = ("deploy/llama/", "deploy/harness/", "web/", "modules/", "plugins/",
+IMAGE_INPUTS = ("deploy/llama/", "deploy/harness/", "deploy/sandbox/", "web/", "modules/", "plugins/",
                 "mock_server.py", "requirements.txt", ".containerignore", "compose.yaml")
+# The launcher runs on the host from these files (it imports read_env from axolctl.py),
+# so a change to them needs a restart of the launcher, not a new image.
+LAUNCHER_INPUTS = ("deploy/launcher/", "deploy/axolctl.py")
+
+
+def touches(changed: list[str], inputs: tuple[str, ...]) -> bool:
+    return any(f == p or f.startswith(p) for f in changed for p in inputs)
 
 
 def needs_rebuild(changed: list[str]) -> bool:
     """True when any changed file is part of an image (docs and tests aren't)."""
-    return any(f == p or f.startswith(p) for f in changed for p in IMAGE_INPUTS)
+    return touches(changed, IMAGE_INPUTS)
+
+
+def needs_launcher_restart(changed: list[str]) -> bool:
+    return touches(changed, LAUNCHER_INPUTS)
 
 
 def meshnet_addresses(ip_output: str) -> list[str]:
@@ -178,7 +193,9 @@ def unit_text(repo: Path, compose: str, wait_for: str = "") -> str:
         "[Unit]\n"
         "Description=Axol (model + harness containers)\n"
         "Wants=network-online.target\n"
-        "After=network-online.target\n\n"
+        "After=network-online.target\n"
+        "Wants=axol-launcher.service\n"
+        "After=axol-launcher.service\n\n"
         "[Service]\n"
         "Type=oneshot\n"
         "RemainAfterExit=yes\n"
@@ -192,6 +209,45 @@ def unit_text(repo: Path, compose: str, wait_for: str = "") -> str:
         "[Install]\n"
         "WantedBy=default.target\n"
     )
+
+
+def launcher_unit_text(repo: Path, python: str) -> str:
+    """A systemd user service for the launcher, the one part of Axol that starts containers.
+    It runs on the host, outside every container, with the system's Python (stdlib only)."""
+    return (
+        "[Unit]\n"
+        "Description=Axol launcher (starts a sandbox for each job)\n\n"
+        "[Service]\n"
+        "Type=simple\n"
+        f"WorkingDirectory={repo}\n"
+        "ExecStartPre=/bin/mkdir -p -m 0700 %t/axol\n"
+        f"ExecStart={python} {repo}/deploy/launcher/launcher.py\n"
+        "ExecStopPost=/usr/bin/podman rm -f -t 0 --filter label=axol.job\n"
+        "Restart=on-failure\n"
+        "RestartSec=5\n\n"
+        "[Install]\n"
+        "WantedBy=default.target\n"
+    )
+
+
+def launcher_socket() -> Path:
+    """Where the launcher listens. launcher.py asks this too, so the two can't disagree."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return Path(runtime) / "axol" / "launcher.sock"
+
+
+def launcher_answers(path: Path, timeout: float = 2) -> bool:
+    """True when the launcher listens at path. It answers a line that isn't a start
+    request with {"error": ...}, which is all we need to know it's there."""
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(timeout)
+            s.connect(str(path))
+            s.sendall(b"are you there?\n")
+            reply = json.loads(s.makefile("rb").readline())
+    except (OSError, ValueError):
+        return False
+    return isinstance(reply, dict) and "error" in reply
 
 
 def sha256_of(path: Path) -> str:
@@ -315,6 +371,16 @@ def checks(env: dict[str, str]) -> list[Check]:
                          "" if addr in here else "Meshnet seems off, or the address changed",
                          "turn Meshnet on (nordvpn set meshnet on), or run ./axol setup again"))
 
+    # Job sandboxes: the image they run, and the launcher that starts them
+    if shutil.which("podman"):
+        built = run(["podman", "image", "exists", SANDBOX_IMAGE]).returncode == 0
+        out.append(Check("Sandbox image (axol-sandbox)", True if built else None,
+                         "" if built else "not built yet", "./axol start builds it"))
+    answering = launcher_answers(launcher_socket())
+    out.append(Check("Launcher answering", True if answering else None,
+                     "" if answering else "not running", "./axol start starts it "
+                     "(if it won't: journalctl --user -u axol-launcher)"))
+
     # Disk space for the first build
     free = shutil.disk_usage(HOME).free / 1e9
     out.append(Check(f"Free disk space (≥ {MIN_FREE_GB} GB for the first build)",
@@ -387,6 +453,9 @@ def cmd_setup(args) -> int:
         else:
             print("Later: ./axol model")
 
+    install_launcher()
+    print(f"Wrote {LAUNCHER_UNIT}")
+
     print("\nChecking this machine:")
     return 0 if print_checks(checks(values)) else 1
 
@@ -453,9 +522,45 @@ def project_status() -> dict[str, str]:
     return dict(line.split("\t", 1) for line in r.stdout.splitlines() if "\t" in line)
 
 
+def install_launcher() -> None:
+    """Write the launcher's unit, and tell systemd, only when it changed (safe to repeat)."""
+    # The python3 systemd would find, not this shell's (a venv may be active here).
+    python = shutil.which("python3", path="/usr/local/bin:/usr/bin:/bin") or sys.executable
+    text = launcher_unit_text(REPO, python)
+    if LAUNCHER_UNIT.is_file() and LAUNCHER_UNIT.read_text(encoding="utf-8") == text:
+        return
+    LAUNCHER_UNIT.parent.mkdir(parents=True, exist_ok=True)
+    LAUNCHER_UNIT.write_text(text, encoding="utf-8")
+    run(["systemctl", "--user", "daemon-reload"])
+
+
+def start_launcher() -> bool:
+    """Start the launcher and wait (up to 5 s) until it answers on its socket."""
+    install_launcher()
+    if run(["systemctl", "--user", "start", "axol-launcher.service"]).returncode != 0:
+        return False
+    for _ in range(20):
+        if launcher_answers(launcher_socket()):
+            return True
+        time.sleep(0.25)
+    return False
+
+
+def build_sandbox() -> int:
+    return subprocess.run(["podman", "build", "-f", "deploy/sandbox/Containerfile",
+                           "-t", SANDBOX_IMAGE, "."], cwd=REPO).returncode
+
+
 def cmd_start(args) -> int:
     if not ENV_FILE.is_file():
         print("No settings yet: run ./axol setup first.")
+        return 1
+    if args.build or run(["podman", "image", "exists", SANDBOX_IMAGE]).returncode != 0:
+        print("Building the sandbox image (where the agent's file tools run)…")
+        if build_sandbox() != 0:
+            return 1
+    if not start_launcher():
+        print("The launcher didn't start. See: journalctl --user -u axol-launcher")
         return 1
     have_images = all(run(["podman", "image", "exists", f"localhost/{i}:latest"]).returncode == 0
                       for i in ("axol-llama", "axol-harness"))
@@ -497,7 +602,9 @@ def show_setup_link(status: dict[str, str]) -> None:
 
 
 def cmd_stop(_args) -> int:
-    return compose("down")
+    rc = compose("down")
+    run(["systemctl", "--user", "stop", "axol-launcher.service"])
+    return rc
 
 
 def cmd_status(_args) -> int:
@@ -506,6 +613,11 @@ def cmd_status(_args) -> int:
         print("Axol isn't running. Start it with ./axol start")
     for name, status in st.items():
         print(f"  {name:24} {status}")
+    launcher = run(["systemctl", "--user", "is-active", "axol-launcher.service"]).stdout.strip()
+    print(f"  {'axol-launcher':24} {launcher or 'unknown'}")
+    sandboxes = run(["podman", "ps", "-q", "--filter", "label=axol.job"]).stdout.split()
+    if sandboxes:
+        print(f"  {'job sandboxes':24} {len(sandboxes)} running")
     return 0
 
 
@@ -553,8 +665,12 @@ def cmd_update(args) -> int:
     print("New since last time:")
     print(git("log", "--oneline", f"{old}..{new}").stdout.rstrip())
     changed = git("diff", "--name-only", old, new).stdout.split()
+    if needs_launcher_restart(changed):
+        print("\nThe launcher changed: restarting it (if it's running).")
+        install_launcher()
+        run(["systemctl", "--user", "try-restart", "axol-launcher.service"])
     if not needs_rebuild(changed):
-        print("\nOnly docs or tests changed: no rebuild needed.")
+        print("\nNo image changed: no rebuild needed.")
         return 0
     print("\nRebuilding what changed (your data isn't touched)…")
     args.build = True

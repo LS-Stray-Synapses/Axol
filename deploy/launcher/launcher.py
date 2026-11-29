@@ -208,13 +208,12 @@ def main() -> None:
     """Run by systemd (axol-launcher.service): read this machine's settings, tidy up, serve."""
     repo = Path(__file__).resolve().parent.parent.parent
     sys.path.insert(0, str(repo))
-    from deploy.axolctl import read_env
+    from deploy.axolctl import launcher_socket, read_env
 
     workspace = read_env(repo / ".env").get("AXOL_WORKSPACE_PATH")
     if not workspace:
         sys.exit("[launcher] no AXOL_WORKSPACE_PATH in .env: run ./axol setup first")
-    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
-    socket_path = Path(runtime) / "axol" / "launcher.sock"
+    socket_path = launcher_socket()
     launcher = Launcher(load_profiles(Path(__file__).with_name("profiles.json")), Path(workspace))
 
     async def run_forever() -> None:

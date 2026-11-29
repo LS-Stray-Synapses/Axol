@@ -66,9 +66,15 @@ services:
       AXOL_LLAMA_URL: http://axol-llama:8080/v1
       AXOL_ALLOWED_ORIGINS: http://127.0.0.1:${AXOL_PORT:-8000},http://localhost:${AXOL_PORT:-8000},http://${AXOL_MESHNET_ADDRESS:-127.0.0.2}:${AXOL_PORT:-8000}
       AXOL_PUBLIC_URL: http://127.0.0.1:${AXOL_PORT:-8000}   # the first-admin link points here
+      AXOL_JOBS: sandbox                       # file tools run in a sandbox per job
     volumes:
       - ${AXOL_DATA_PATH:?run ./axol setup first}:/data             # chats, memory
       - ${AXOL_WORKSPACE_PATH:?run ./axol setup first}:/workspace   # your files
+      # The launcher's socket. The folder, not the socket file: the launcher makes a new
+      # socket each time it starts, and a mounted file would keep pointing at the old one.
+      # Read-only stops the harness changing the folder; what it can ask through the
+      # socket is limited by the launcher, not by this.
+      - ${XDG_RUNTIME_DIR:?log in as your own user (no XDG_RUNTIME_DIR)}/axol:/run/axol:ro
     userns_mode: keep-id:uid=10001,gid=10001   # files it writes belong to you on the host
     networks: [axol-internal]                  # published port works; still no internet
     healthcheck:

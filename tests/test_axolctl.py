@@ -189,3 +189,115 @@ def test_boot_service_waits_for_meshnet_and_retries():
     assert "100.92.14.7" in text and "ExecStartPre=" in text
     assert "Restart=on-failure" in text
     assert "100.92" not in axolctl.unit_text(Path("/srv/axol"), "/usr/bin/podman-compose")
+
+
+# --------------------------------------------------------------------------- the launcher and sandboxes
+
+import asyncio
+import re
+import socket
+import tempfile
+import threading
+
+from deploy.launcher.launcher import Launcher, serve
+
+
+def test_launcher_unit_runs_the_launcher_from_the_repo():
+    text = axolctl.launcher_unit_text(Path("/srv/axol"), "/usr/bin/python3")
+
+    assert "Type=simple" in text
+    assert "ExecStart=/usr/bin/python3 /srv/axol/deploy/launcher/launcher.py" in text
+    assert "Restart=on-failure" in text
+    assert "ExecStartPre=/bin/mkdir -p -m 0700 %t/axol" in text  # the folder compose mounts
+    assert re.search(r"ExecStopPost=.*podman rm -f .*--filter label=axol\.job", text)  # no sandbox outlives it
+    assert "WantedBy=default.target" in text
+
+
+def test_axol_unit_wants_the_launcher_started_first():
+    text = axolctl.unit_text(Path("/srv/axol"), "/usr/bin/podman-compose")
+
+    assert "Wants=axol-launcher.service" in text
+    assert "After=axol-launcher.service" in text
+    assert "Requires=axol-launcher.service" not in text  # restarting the launcher mustn't restart Axol
+
+
+def test_sandbox_changes_need_a_rebuild():
+    assert axolctl.needs_rebuild(["deploy/sandbox/Containerfile"])
+    assert axolctl.needs_rebuild(["modules/file_tools.py"])
+    assert not axolctl.needs_rebuild(["deploy/launcher/launcher.py"])  # runs on the host, in no image
+
+
+def test_launcher_changes_need_a_restart():
+    assert axolctl.needs_launcher_restart(["deploy/launcher/profiles.json"])
+    assert axolctl.needs_launcher_restart(["deploy/axolctl.py"])  # the launcher imports read_env from it
+    assert not axolctl.needs_launcher_restart(["modules/jobs.py", "README.md"])
+    assert not axolctl.needs_launcher_restart([])
+
+
+def test_compose_gives_the_harness_the_socket_and_sandbox_mode():
+    compose = (axolctl.REPO / "compose.yaml").read_text()
+    harness = compose.split("\n  axol-harness:\n")[1].split("\nnetworks:")[0]
+
+    assert "AXOL_JOBS: sandbox" in harness
+    assert re.search(r"\$\{XDG_RUNTIME_DIR:\?[^}]+\}/axol:/run/axol:ro", harness)
+
+
+def test_axol_and_the_launcher_agree_on_the_socket(monkeypatch):
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1234")
+
+    assert axolctl.launcher_socket() == Path("/run/user/1234/axol/launcher.sock")
+    assert "launcher_socket()" in (axolctl.REPO / "deploy/launcher/launcher.py").read_text()
+
+
+@pytest.fixture
+def short_dir():
+    """Socket paths must be under ~100 characters, and pytest's tmp_path is longer."""
+    return Path(tempfile.mkdtemp(prefix="axl"))
+
+
+@pytest.fixture
+def real_launcher(short_dir):
+    """The real launcher, listening in a thread of its own (its own event loop)."""
+    loop = asyncio.new_event_loop()
+    path = short_dir / "launcher.sock"
+    server = loop.run_until_complete(serve(path, Launcher({"files": {}}, short_dir)))
+    thread = threading.Thread(target=loop.run_forever, daemon=True)
+    thread.start()
+    yield path
+    loop.call_soon_threadsafe(loop.stop)
+    thread.join()
+    server.close()
+    loop.run_until_complete(server.wait_closed())
+    loop.close()
+
+
+def test_a_launcher_that_refuses_junk_is_answering(real_launcher):
+    assert axolctl.launcher_answers(real_launcher)
+
+
+def test_no_socket_is_not_answering(short_dir):
+    assert not axolctl.launcher_answers(short_dir / "launcher.sock")
+
+
+def test_something_else_on_the_socket_is_not_answering(short_dir):
+    path = short_dir / "other.sock"
+    with socket.socket(socket.AF_UNIX) as other:
+        other.bind(str(path))
+        other.listen(1)
+
+        def say_hello():
+            conn, _ = other.accept()
+            conn.sendall(b"hello, I'm not the launcher\n")
+            conn.close()
+
+        threading.Thread(target=say_hello, daemon=True).start()
+        assert not axolctl.launcher_answers(path)
+
+
+def test_a_silent_socket_is_not_answering(short_dir):
+    path = short_dir / "silent.sock"
+    with socket.socket(socket.AF_UNIX) as silent:
+        silent.bind(str(path))
+        silent.listen(1)  # accepts the connection, then never says a word
+
+        assert not axolctl.launcher_answers(path, timeout=0.3)

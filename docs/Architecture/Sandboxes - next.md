@@ -7,17 +7,21 @@ tags: [architecture, security, plan]
 
 Direction for the rest of project 3, step by step. How part 1 works: [Sandboxes](Sandboxes.md).
 The full design: [the design doc](../superpowers/specs/2026-11-23-containerization-security-design.md), §5 to §7.
-Each step gets a spec and a plan before it's built (see the [Roadmap](../Roadmap.md), "Continue from here").
+Each step gets a spec and a plan before it's built ([how a piece of work goes](../Development.md)).
+
+> [!important] The end goal
+> The agent works on your personal files, and **nothing leaves without your OK, nothing is lost for good**.
 
 ## Rules every step keeps
 
 - **The launcher stays tiny.** It takes only fixed request shapes, and every flag and mount comes from `profiles.json`, never from the harness. *Why:* it's the one part that can start containers.
 - **Internet and private files never meet in one job.** *Why:* a web page can carry instructions; it mustn't be able to reach your files.
+- **The context is split with the tools.** A job with internet starts with a **fresh context**: only its task text, which you see. No chat history, no file contents, no memory. *Why:* a job that can't open your files but has them in its chat could still send them out.
 - **No silent fallback.** If a sandbox can't do something, the tool says `error: …`. *Why:* a quiet fallback would remove a wall without anyone noticing.
 - **Prove it in the real containers** (a "Done when" list), and add its rows to the [Threat Model](Threat%20Model.md). *Why:* tests alone missed real problems in part 1 (the log driver, an unlogged refusal).
 
 ## Now: two small tasks
-Tasks A (never overflow the model's window) and B (parallel tool calls) are written out in the [Roadmap](../Roadmap.md). Do them first: both are small and independent.
+[Task A](../Tasks/Task%20A%20-%20fit%20the%20context.md) (never overflow the model's window) and [Task B](../Tasks/Task%20B%20-%20parallel%20tool%20calls.md) (parallel tool calls). Do them first: both are small and independent.
 
 ## Part 2: internet jobs
 
@@ -85,8 +89,17 @@ Tasks A (never overflow the model's window) and B (parallel tool calls) are writ
 - **Open (decide with Lenos):** the quota mechanism (XFS project quotas, or a size-limited image per person).
 - **When:** before a code profile, a download profile, or anything that writes more than the model types.
 
+**11. Experiment mode**
+- **Do:** one box with internet that runs code on its own for hours, sees none of your private files, and keeps its progress in folders on your disk. Details: [Experiment mode](Experiment%20mode.md).
+- **Why:** most "download this and run it" work doesn't need your private files, so it needs no splitting or approval clicks.
+- **Needs:** steps 2, 6 and 10.
+
+**12. Your own folders**
+- **Do:** let a person give files jobs access to folders beyond `~/Axol-workspace` (for example `~/Documents`). Read-only by default; writable only once undo (step 5) exists.
+- **Why:** the end goal is working on your real files, not copies in a special folder.
+
 ## Later, in other projects
 - **A code profile:** package installs through the filter (Use Cases G5), and previews of a running app for its owner only (G8).
 - **GPU leases for training jobs** (project 4).
 - **Pausing and resuming jobs** (project 5, on the audit log from step 6).
-- **Stronger isolation** (gVisor or micro-VMs) before any profile runs code from outside.
+- **Stronger isolation** (gVisor or micro-VMs): measured once experiment mode exists, then decided (see [Experiment mode](Experiment%20mode.md), "Walls").

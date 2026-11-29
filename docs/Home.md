@@ -3,19 +3,27 @@ tags: [index]
 ---
 # Axol Vault
 
-This vault contains the design notes, architecture docs, and decision records for **Axol**, a model-agnostic agent architecture with a working prototype runtime and browser UI.
+Design notes, guides and decisions for **Axol**: an agent that runs on your own machine, in locked containers, with an account per person.
 
-This folder is an [Obsidian](https://obsidian.md) vault. Open `docs/` as a vault in Obsidian, or just read it on GitHub. Everything is plain Markdown.
+Open `docs/` as a vault in [Obsidian](https://obsidian.md), or read it on GitHub. It's all plain Markdown.
 
-## Current status
+## Start here
 
-The repo is a working prototype:
+1. [Roadmap](Roadmap.md): what's done, what's next, open decisions
+2. [Working on Axol](Development.md): run it, check it, how a piece of work goes
+3. [Secure Axol](Architecture/Secure%20Axol.md): where the project is going, in plain words
 
-- a React web UI in `web/`, and the harness in `mock_server.py` with its layers in `modules/`;
-- it runs as two locked containers (model and harness), started with `./axol`;
-- it has accounts with each person's own space, and the agent's file tools in a throwaway sandbox per job (in progress).
+## Guides
 
-**What's done, in progress and planned, and where each is written down: [Roadmap](Roadmap.md).**
+| Guide | What it covers |
+|---|---|
+| [Containers](Architecture/Containers.md) | how Axol runs, and why each part is the way it is |
+| [Accounts](Architecture/Accounts.md) | logins, invites, roles, each person's own space |
+| [Sandboxes](Architecture/Sandboxes.md) | where the agent's tools run: a throwaway box per job |
+| [What's next for sandboxes](Architecture/Sandboxes%20-%20next.md) | the rest of project 3, step by step |
+| [Experiment mode](Architecture/Experiment%20mode.md) | running code on its own, safely (planned) |
+| [Threat Model](Architecture/Threat%20Model.md) | what we defend against, and what stops it |
+| [Architecture overview](Architecture/Overview.md) | every component, plus the [visual map](Architecture/Axol.canvas) |
 
 ## Map
 
@@ -26,16 +34,7 @@ The repo is a working prototype:
 | [Research](Research/README.md) | Papers, prior art, experiments |
 | [Meetings](Meetings/README.md) | Sync notes between contributors |
 | [Reviews](Reviews/) | One note per branch up for review: what changed, what to check |
+| [Tasks](Tasks/) | Small tasks, ready to build |
+| [Contributing](Contributing.md) | How we write in this vault: links, diagrams, ADRs |
+| [Front end](Architecture/Front%20end.md) | The browser ↔ harness protocol |
 | [Templates](Templates/) | Note templates (insert with `Ctrl/Cmd+P → Templates: Insert template`) |
-
-## Start here
-
-0. [Roadmap and handoff](Roadmap.md): status, what's next, what changed
-1. [Architecture overview](Architecture/Overview.md)
-2. [Visual map (Canvas)](Architecture/Axol.canvas): open in Obsidian
-3. [Front end / harness protocol](Architecture/Front%20end.md)
-4. [How we work in this vault](Contributing.md)
-5. [Secure Axol](Architecture/Secure%20Axol.md): where the project is going, in plain words
-6. [Running Axol in containers](Architecture/Containers.md): how, and why each part is the way it is
-7. [Accounts](Architecture/Accounts.md): logins, invites, roles, and each person's own space
-8. [Sandboxes](Architecture/Sandboxes.md): where the agent's tools run, one throwaway container per job

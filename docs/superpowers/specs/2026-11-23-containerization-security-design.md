@@ -21,6 +21,8 @@ We want:
 - **Evolution kept.** Axol may change its agent loop, switch models, benchmark them, and grow its UI. The safety rules sit in a layer that evolution can never touch.
 - **A real app.** Click an icon, a window opens, the containers run hidden. Other people can use it too.
 
+**The end goal (Lenos, 2026-11-29):** the agent works on your personal files, and **nothing leaves without your OK, nothing is lost for good**. Every project is measured against this.
+
 ## 2. Goals, non-goals, anti-goals
 
 **Goals**
@@ -128,6 +130,11 @@ flowchart LR
 5. **Least privilege everywhere.** Non-root users in images, dropped Linux capabilities, no privilege escalation, CPU/memory/process/disk limits.
 6. **Logs only grow, and the agent can't write to them.**
 7. **Secrets live in an env file or secret store, never in an image or in git.**
+8. **The context is split with the tools** (Lenos, 2026-11-29). Splitting tools alone isn't enough: a job that can't open your files but has them in its chat history can still send them out.
+   - A job with internet (researcher, experiment) starts with a **fresh context**: only its task text, which the person sees. No chat history, no file contents, no memory.
+   - What goes out to the web (search terms, task text) is shown, like what comes in.
+   - **Cloud models** (project 4) receive the whole context. They're marked "leaves this machine", local stays the default, and they're never used with private files without the person's OK.
+   - Logs hold context, so they're private per person, expire, and never go to the system journal.
 
 ### 5.3 Extra guard rails
 
@@ -141,6 +148,7 @@ flowchart LR
 8. **Kill switch and alerts.** An admin button stops every job at once. The owner is notified when the watchdog stops a job or an approval is waiting.
 9. **Logs are private.** Users see their own logs, admins see all, and old logs are deleted after a set retention time.
 10. **Threat model on paper.** One page: who or what we defend against and which part stops each one. Updated at the end of every project.
+11. **Disks encrypted** (2026-11-29): a stolen laptop or server disk mustn't expose anyone's data. This is set up in the operating system (LUKS on Linux), and `./axol doctor` warns when Axol's folders aren't on an encrypted disk.
 
 ## 6. Permission lists (job profiles)
 
@@ -154,6 +162,13 @@ Every job carries a permission list the core checks before giving out any tool. 
 | internet | off |
 | models allowed | `bonsai-2:27b`, `qwen3.5:4b` |
 | limits | 10 min, 50 tool calls, 200k tokens |
+
+**Experiment mode** (Lenos, 2026-11-29; [Experiment mode](../../Architecture/Experiment%20mode.md)): a box that has internet and runs code on its own for hours, but sees **none** of the person's private files, so no split is needed.
+- **Folders on the host:** `in/` (copies, read-only), `work/`, `checkpoints/`, `out/`; everything else in the box is thrown away.
+- **Private files** go in only in an **offline phase**.
+- **After a restart** it continues by itself from its last checkpoint (§7.1).
+- **Results** come out only through `out/`, and the person decides what to keep.
+- **It runs as a separate user** on the machine; gVisor is measured later.
 
 **Default for a mixed task** (Lenos chose): split it automatically. *"Find the llama.cpp release notes and add a summary to my notes"* becomes a researcher job (internet, no files) that returns plain text. The UI shows that text, then a file job (files, no internet) uses it. **Later:** a project the owner marks as *trusted* may combine both, with approval.
 
@@ -311,6 +326,12 @@ What you have when it's done: `docker compose up` (later the app) starts Axol in
 - **Part 3:** undo, history and trash, and the audit log and its UI.
 - **Part 4:** delegation, the secret broker and the internet-taint rule on memory.
 
+**Added 2026-11-29:**
+- **Experiment mode** (§6), after the internet filter, disk quotas and the per-step log. It's Axol's first way to run code, before running code on a person's own files.
+- **Your own folders:** files jobs may use folders beyond the workspace (e.g. `~/Documents`), read-only until undo exists.
+
+Step by step: [Job sandboxes: what's next](../../Architecture/Sandboxes%20-%20next.md).
+
 **Lenos, 2026-11-26, on the "Send" gate:** ideally the researcher → files handoff goes through **automatically, with checks**, either automated rules or a second model reviewing the handoff text, instead of a person pressing Send. Part 2 starts with the human gate; the automatic checks come after.
 
 A job-runner interface inside the harness; tool running moves behind it. Permission lists (profiles). The launcher service. A sandbox image. Files profile (no network) and internet profile (egress filter). Auto-split researcher → file job with visible handoff text. Per-job limits. Checkpoints, history/trash and "undo this job". The append-only audit log, plus a UI to read it. Job records and per-step logging (§7.1). Delegation only narrows. Internet-tainted jobs can't write memory. Secret broker.
@@ -430,6 +451,10 @@ Everything after that (summaries, sub-agents, retrieval, a strategy per model th
 - The app can connect to a server or run locally.
 - Each machine gets its own model settings, found by measuring (`./axol tune`), and the context is managed so a long chat or a big result never breaks the model call (2026-11-29).
 - Windows and macOS support is the last goal: project 8 (2026-11-29).
+- The end goal: the agent works on your personal files; nothing leaves without your OK, nothing is lost for good (2026-11-29).
+- The context is split with the tools: jobs with internet start with a fresh context (§5.2, rule 8; 2026-11-29).
+- Experiment mode (§6): internet and code, none of your private files. It continues after a restart from its checkpoint and runs as a separate user; gVisor comes later (2026-11-29).
+- Disks are encrypted (§5.3, item 11), and files jobs may use your own folders, read-only until undo exists (2026-11-29).
 
 ## 14. Left to the builder
 Exact base images and versions, names of services/networks/volumes, folder layout on the host, the library for logins, the egress-filter mechanism, the benchmark scoring formula, the watchdog thresholds, and the app's window technology. Each gets chosen in its project's plan, with the reason written down.

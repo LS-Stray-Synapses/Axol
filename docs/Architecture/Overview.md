@@ -89,6 +89,7 @@ sequenceDiagram
 | Containers (model + harness) | [Containers](Containers.md), [ADR-0005](../Decisions/ADR-0005-containers.md) | active |
 | Accounts, roles, per-person data | [Accounts](Accounts.md), [ADR-0006](../Decisions/ADR-0006-accounts.md) | active |
 | Job sandboxes and the launcher | [Sandboxes](Sandboxes.md), [what's next](Sandboxes%20-%20next.md), [ADR-0007](../Decisions/ADR-0007-job-sandboxes.md) | active |
+| Experiment mode (planned) | [Experiment mode](Experiment%20mode.md) | planned |
 
 Visual map: [Axol.canvas](Axol.canvas) (open in Obsidian).
 

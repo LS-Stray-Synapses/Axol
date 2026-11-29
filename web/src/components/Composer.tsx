@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Slot } from "../slots";
 import { useStore } from "../store";
+import { ContextMeter } from "./ContextMeter";
 import { selectModel, stopTurn, submitUserMessage } from "../wiring";
 
 export function Composer() {
@@ -9,6 +10,7 @@ export function Composer() {
   const models = useStore((s) => s.models ?? []);
   const selectedModel = useStore((s) => s.selectedModel ?? "");
   const modelState = useStore((s) => s.modelStatus?.[s.selectedModel]);
+  const usage = useStore((s) => s.usage);
   const [text, setText] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
   // Models the server doesn't report on (Ollama) have no state: never block them.
@@ -84,6 +86,8 @@ export function Composer() {
           }
           className="min-h-[2.5rem] flex-1 resize-none rounded-md border border-border bg-bg px-3 py-2 outline-none focus:border-accent disabled:opacity-60"
         />
+
+        <ContextMeter usage={usage} />
 
         {running ? (
           <button

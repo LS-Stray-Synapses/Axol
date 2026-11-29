@@ -401,7 +401,7 @@ The model sees at most its context window (8K tokens on the laptop), and a long 
 Which mix works is something to measure (project 6's benchmarks), per model.
 
 **The simple implementation, first:**
-1. **Show it.** A context meter in the chat header (`context 4,512 / 8,192` and a bar, amber from 70%, red from 90%). The number is what llama.cpp reports for each call, and the window comes from its `/props`. ✅ done 2026-11-29.
+1. **Show it.** A ring next to Send that fills as the chat grows (amber from 70%, red from 90%); pressing it shows the numbers. The number is what llama.cpp reports for each call, and the window comes from its `/props`. ✅ done 2026-11-29.
 2. **Never overflow** (Roadmap task A). Before each model call, fit what's sent:
    - leave out the oldest tool results first, each with a note the model can read;
    - then drop the oldest whole turns;

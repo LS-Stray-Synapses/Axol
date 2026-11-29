@@ -187,9 +187,9 @@ leaving things out (old tool results, old turns), handing a sub-task to a new ag
 context that returns only its result, or retrieval; probably a mix, measured per model.
 
 The simple implementation comes first:
-1. **The meter** ✅ (2026-11-29): `context 4,512 / 8,192` in the chat header, with a bar that
-   turns amber at 70% and red at 90%, next to `in · out` (what the model read and wrote in the
-   turn). The numbers come from llama.cpp itself (`usage` on every call, the window from
+1. **The meter** ✅ (2026-11-29): a ring next to Send that fills as the chat grows,
+   amber at 70% and red at 90%. Pressing it shows the numbers (`976 of 8,192 tokens · 12%`) and
+   what the model read and wrote. The numbers come from llama.cpp itself (`usage` on every call, the window from
    `/props`).
 2. **Never overflow:** task A above.
 

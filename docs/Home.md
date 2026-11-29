@@ -9,15 +9,13 @@ This folder is an [Obsidian](https://obsidian.md) vault. Open `docs/` as a vault
 
 ## Current status
 
-The repo is no longer only a concept document. It currently includes:
+The repo is a working prototype:
 
-- a working React web UI in `web/`
-- a prototype harness backend in `mock_server.py`
-- model + tool layers in `modules/`
-- local memory persistence via `memory.md`
-- MCP tool integration via `mcp_server.json`
+- a React web UI in `web/`, and the harness in `mock_server.py` with its layers in `modules/`;
+- it runs as two locked containers (model and harness), started with `./axol`;
+- it has accounts with each person's own space (in review), and the agent's file tools in a throwaway sandbox per job (in progress).
 
-The project is still a prototype, but the architecture is already concrete enough to test the event contract and runtime flow.
+**What's done, in progress and planned, and where each is written down: [Roadmap](Roadmap.md).**
 
 ## Map
 
@@ -32,6 +30,7 @@ The project is still a prototype, but the architecture is already concrete enoug
 
 ## Start here
 
+0. [Roadmap and handoff](Roadmap.md): status, what's next, what changed
 1. [Architecture overview](Architecture/Overview.md)
 2. [Visual map (Canvas)](Architecture/Axol.canvas): open in Obsidian
 3. [Front end / harness protocol](Architecture/Front%20end.md)

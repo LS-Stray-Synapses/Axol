@@ -1,0 +1,153 @@
+---
+status: accepted
+owner: Lenos
+tags: [index, roadmap]
+---
+# Roadmap and handoff
+
+Where every planned feature is written down, what's done, what's in progress, and what you
+need to know to pick the work up. **Updated 2026-11-29.** Keep this page current when a task
+or project changes state.
+
+## Where things are written down
+
+| Document | What it holds |
+|---|---|
+| [Secure Axol](Architecture/Secure%20Axol.md) | The direction in plain words, and the road table |
+| [The design doc](superpowers/specs/2026-11-23-containerization-security-design.md) | **The source of truth for the roadmap.** Every project and feature (§12), the decisions made (§13), limits, job records and resume (§7), the GPU server (§8), safe evolution (§9) |
+| [Use Cases](Architecture/Use%20Cases.md) | About 45 use cases (training, model swaps, coding, long jobs, others' work) checked against the design, and the gaps G1 to G9 |
+| `superpowers/specs/` | One design per project or part: what and why |
+| `superpowers/plans/` | One plan per project or part: tasks, the tests for each, exact messages and flags |
+| [Architecture](Architecture/Overview.md) | One note per component: [Containers](Architecture/Containers.md), [Accounts](Architecture/Accounts.md), [Threat Model](Architecture/Threat%20Model.md) and more |
+| [Decisions](Decisions/README.md) | ADRs: why each big choice was made |
+
+The work goes **spec → plan → build task by task, tests first**. A plan's ticked boxes show
+how far it got.
+
+## Status at a glance
+
+| # | Project | Status | Where |
+|---|---|---|---|
+| 1 | Containers | ✅ done, on `main` | [Containers](Architecture/Containers.md), [ADR-0005](Decisions/ADR-0005-containers.md) |
+| 1b | `./axol` (setup, start, update…) | ✅ done, on `main` | README, [Containers](Architecture/Containers.md) |
+| 2 | People and logins | ✅ built, **waiting for review and merge** | branch `feature/people-and-logins`, [Accounts](Architecture/Accounts.md), [ADR-0006](Decisions/ADR-0006-accounts.md), [spec](superpowers/specs/2026-11-25-people-and-logins-design.md), [plan](superpowers/plans/2026-11-25-people-and-logins.md) |
+| 3 | Job sandboxes | 🔶 **part 1 of 4 in progress** (tasks 1 to 5 of 7 done) | branch `feature/job-sandboxes`, [spec](superpowers/specs/2026-11-26-job-sandboxes-part1-design.md), [plan](superpowers/plans/2026-11-26-job-sandboxes-part1.md) |
+| 4 | GPU server | outline only | design §8, §12 |
+| 5 | Watchdog and recovery | outline only | design §7, §10, §12 |
+| 6 | Safe evolution | outline only | design §9, §12 |
+| 7 | The desktop app | outline only | design §11, §12 |
+
+### The branches
+- `feature/job-sandboxes` is built **on top of** `feature/people-and-logins`, which is not merged yet.
+- So **review and merge `feature/people-and-logins` first**. After that, `feature/job-sandboxes` shows only its own commits.
+- Both are Lenos's work. Stefanos co-owns the backend, so both need his review.
+
+## Project 3, part 1: the sandbox and the launcher
+
+The agent's file tools now run in a **throwaway container per job** (one job = one turn).
+That container:
+- has no network;
+- sees only that person's folder;
+- is started by a small host **launcher** that accepts nothing but "profile X for job Y and user Z".
+
+| Task | Status | Commits |
+|---|---|---|
+| 1. Split the file tools from the memory tools | ✅ | `47c88ef..f06b97d` |
+| 2. The sandbox tool server (MCP) and its image | ✅ | `..e72e438`, plus `3e25881` (tools never crash) |
+| 3. The launcher (checks, limits, cleanup, sweep) | ✅ | `..d749637` |
+| 4. The job runner in the harness | ✅ | `..050ea65` |
+| 5. Turns become jobs (records, 50 tool calls, 10 minutes, modes) | ✅ | `..02978fb` |
+| 6. Wire it into `./axol` and compose | 🔶 in progress (Lenos, as a lesson) | not committed yet |
+| 7. Prove it in the real containers, and write it up | to do | |
+
+**Task 6 in short:**
+- `./axol start` builds the sandbox image when it's missing;
+- it installs and starts the launcher as a **systemd user service** (`axol-launcher.service`), waits until it answers, then starts compose;
+- compose gives the harness `AXOL_JOBS: sandbox` and mounts the launcher's socket folder **read-only** at `/run/axol`;
+- `stop` runs in reverse order;
+- `status` and `doctor` report the launcher;
+- `update` restarts the launcher when its files change.
+
+**Task 7:** the spec's "Done when" checklist, run in the real containers. Then:
+- `Architecture/Sandboxes.md` (the README already links to it);
+- ADR-0007;
+- the threat-model rows and the road tables.
+
+### Decisions made while building
+These are the places where the build added to or changed the plan, with the reason for each.
+
+- **Pinning:** the sandbox image's base is pinned **by digest**; the harness image still uses a tag. *To do: pin the harness the same way.*
+- **Podman's own backstop:** the launcher also passes `--timeout 600` to `podman run`, so podman itself kills the sandbox if the launcher dies.
+- **Size limits:**
+  - `read_file` refuses files over **50 KB**, because the model's context is 8K tokens;
+  - the harness refuses any single sandbox message over **1 MB** and ends that job, so one sandbox can't fill the shared harness's memory;
+  - the launcher's 64 KB read size is only how much it copies per read, not a limit.
+- **Tools never raise.** Every failure comes back as text starting with `error:`, which the model can act on. The UI shows those results as red cards: the agent sets `is_error` from that prefix.
+- **Sandbox errors are worded so the model can act on them:**
+  - `error: the sandbox couldn't start: …` (at start);
+  - `error: the sandbox stopped: …` (after a working start).
+- **How the harness holds the sandbox:** the session lives in a task of its own (`SandboxFiles._hold`), because anyio task groups must be entered and left in one task, and the model may call tools in parallel.
+- **Fixed in the launcher:** `proc.wait()` could hang forever when the sandbox's output was unread, so the place was never freed. It now uses `communicate()` with a 10 s limit, and there's a test for it.
+- **Task 6 changes to the plan:**
+  - `axol.service` uses `Wants=` and `After=` the launcher, **not** `Requires=`. Tested: with `Requires=`, a launcher crash and auto-restart, or `update`'s restart, also restarts all of Axol (compose down and up) mid-chat. A launcher outage is already reported per job as an error.
+  - The launcher runs from the repo on the host, so its files are **not** an image input. `deploy/launcher/` and `deploy/axolctl.py` (the launcher imports from it) trigger a launcher restart instead.
+  - The launcher's unit makes the socket folder before starting (`ExecStartPre`). After it stops, it removes every `label=axol.job` container (`ExecStopPost`, measured at 0.19 s).
+
+### Open points in part 1
+- **Startup time:** the first file-tool call took **2.6 s** (sandbox start plus the MCP handshake); every call after that takes 3 ms. The spec aims for 1.5 s. Measure properly in Task 7.
+- **The time server:** it still runs in the harness. It moves into sandboxes with the other MCP servers in part 2.
+
+## Project 3, parts 2 to 4
+
+| Part | What | Notes |
+|---|---|---|
+| 2 | **Internet jobs:** an internet profile with an egress filter, a `research` tool, and the automatic split of a mixed task into a researcher job (internet, no files) and a files job (files, no internet), with the handoff text shown in the UI and a **"Send"** gate. MCP servers move into sandboxes. | **Lenos's wish (2026-11-26):** the handoff should eventually go through **automatically, with checks** (automated rules, or a second model reviewing the text), instead of a person pressing Send. Start with the human gate. |
+| 3 | **Undo:** checkpoints, history and trash, "undo this job". The append-only audit log and a UI to read it. | |
+| 4 | **Delegation and secrets:** delegation only narrows permissions; the secret broker; jobs that touched the internet can't write memory. | |
+
+These are planned in project 3, but they need something else built first:
+- **Disk quotas** (G6): enforced by the operating system per user, before any profile that can write a lot (running code, downloads).
+- **Files in and out of jobs by reference:** the model sees `report.pdf, 3.2 MB` and a preview, never the bytes. Uploads land in an inbox, outputs in an outbox the UI offers to download, and a web job's outbox is mounted read-only into the next files job. *Needs first:* quotas, size limits per profile, and file-type checks. See design §12, project 3.
+
+## Projects 4 to 7, and the gaps they must close
+
+| Project | What (design §12) | Also planned for it |
+|---|---|---|
+| 4. GPU server | its own service, an approved model list, then swapping, then several workers; a fair queue; readiness and ETA; checksums before loading; other backends (Ollama, APIs) | **GPU leases** (G1): the GPU server stays the only owner of the GPU and lends it to a training job. **Adapters** as units (G3). |
+| 5. Watchdog and recovery | detectors; retry → fallback → stop and report; last-known-good; snapshots; resume interrupted jobs without repeating side effects (§7.1); kill switch; off-machine backups; updates with rollback | **Pausing a demanding job** so someone else's work runs, then continuing it (§7.2), on the same resume mechanism. The automatic pause policy needs project 4's queue. Scheduled jobs (G7), proposed here. |
+| 6. Safe evolution | plugin trust levels, a sandboxed plugin host, a versioned adjustable layer, safety tests as a gate, benchmarks, approval, rollback | A **model lifecycle** (G2: candidate → approved → live → retired). **Trained models owned like their data** (G4, design §6). |
+| 7. The desktop app | an app window with a loading screen, connect-to-server or run-locally, an installer | Windows and Mac (below) |
+
+Two gaps are already rules everywhere:
+- **Only GGUF and safetensors model files** are ever loaded (G9, design §5.3 item 5).
+- **The threat model** is updated at the end of every project.
+
+Two gaps have no project yet:
+- **G5:** package installs for code jobs, through an egress filter or a local mirror.
+- **G8:** previews of a web app running in a sandbox, forwarded only to its owner.
+
+Their likely home is the code profile (project 3, after part 2). See [Use Cases](Architecture/Use%20Cases.md).
+
+## Not decided yet
+- **Windows and Mac.** Today Axol runs on Linux only: rootless Podman, systemd user services, and the GPU through NVIDIA's CDI. The containers would run elsewhere, but the host side would not.
+  - On Mac and Windows, Podman runs inside a Linux VM.
+  - The GPU works differently: WSL2 on Windows, and no CUDA on Mac.
+  - The systemd services would become launchd or Windows services.
+
+  Lenos asked about it (2026-11-26). Nothing is planned yet; it fits best with project 7.
+- **Trusted projects** that may combine internet and files, with approval (design §6, "later").
+
+## Changes for anyone working on the backend
+These were made on the two branches; read them before coding:
+
+- **An account is always required**, in development too. The first `uvicorn` start prints a setup link.
+- **New dependency:** `argon2-cffi` (password hashing). Run `pip install -r requirements.txt`.
+- **`AXOL_JOBS=local`** is needed to run the harness outside containers. The default is `sandbox`, which needs the launcher. Any other value is refused at start. The browser tests set `local` themselves.
+- **The tools:**
+  - [modules/file_tools.py](../modules/file_tools.py) has the four file tools. It ships **alone** in the sandbox image, so it may import only `pathlib` and `.paths`; a test checks that.
+  - Memory has its own tools in [modules/memory_tools.py](../modules/memory_tools.py), and always stays in the harness.
+  - [modules/jobs.py](../modules/jobs.py) holds `JobTools`, `SandboxFiles` and the launcher session. [modules/job_records.py](../modules/job_records.py) holds the `jobs` table in `axol.db`.
+- **The tool rule:** never raise; return text, starting with `error:` when something went wrong.
+- **Limits:** per job, 50 tool calls and 10 minutes. `read_file` reads at most 50 KB. A sandbox message is at most 1 MB.
+- **The launcher** ([deploy/launcher/launcher.py](../deploy/launcher/launcher.py)) runs on the host, stdlib only, and never takes a path, image, flag or mount from the harness. Its profiles are in [deploy/launcher/profiles.json](../deploy/launcher/profiles.json).
+- **Test counts at `02978fb`:** Python 188, UI 109, browser 22. See the README's "Checks".

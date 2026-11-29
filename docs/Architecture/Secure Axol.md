@@ -7,7 +7,7 @@ tags: [architecture, security]
 
 > [!note] The short story
 > Axol is an agent that **improves itself**. We keep that, and make it safe enough to trust with real work and real people.
-> Every decision and the full roadmap are in [the design doc](../superpowers/specs/2026-11-23-containerization-security-design.md). The lessons for the current step are in [the project 1 plan](../superpowers/plans/2026-11-23-project-1-containers.md).
+> Every decision and the full roadmap are in [the design doc](../superpowers/specs/2026-11-23-containerization-security-design.md). What's done, in progress and next is on the [Roadmap](../Roadmap.md).
 
 ## Where Axol is going
 
@@ -157,8 +157,8 @@ flowchart TB
 | # | Project | What you get |
 |---|---|---|
 | 1 | **Containers** ✅ *done*, see [Containers](Containers.md) | Axol runs in two locked boxes, with your data safe outside them |
-| 2 | **People and logins** ✅ *done*, see [Accounts](Accounts.md) | you and Stefanos, each with your own space |
-| 3 | **Job sandboxes** ← *next* | every job in its own clean room, with undo |
+| 2 | **People and logins** ✅ *built, in review*, see [Accounts](Accounts.md) | you and Stefanos, each with your own space |
+| 3 | **Job sandboxes** ← *in progress (part 1 of 4)*, see [Roadmap](../Roadmap.md) | every job in its own clean room, with undo |
 | 4 | GPU server | Axol picks and swaps models, and later runs several at once |
 | 5 | Watchdog and recovery | stuck jobs get caught, crashed jobs resume, backups exist |
 | 6 | Safe self-improvement | Axol gets better at your tasks, and never less safe |

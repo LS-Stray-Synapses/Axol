@@ -305,6 +305,14 @@ What you have when it's done: `docker compose up` (later the app) starts Axol in
 **An account is always required, even for one person on one machine (Lenos, 2026-11-25).** There's no login-free local mode, so nobody can expose Axol without a lock by accident, and the same code path runs everywhere. Admin-created accounts (no sign-up page). The first admin is created during setup. login with a proven library, a cookie session over the VPN. Per-user folders for workspace, memory and conversations. Conversations stored server-side and tied to a user (ADR-0004 follow-up). Model choice belongs to the conversation, not the process. Roles: admin and user. The data model has owner + members ready for sharing. The harness is published on the VPN interface only. Login rate limits and session expiry. **Gate: no second user until the file tools are confined to the user's own folder** (the `../` hole in `local_tools.py`), because before project 3 every user's tools still run in one harness. Memory per user, with a source on every entry. Logs visible per user, with retention.
 
 ### Project 3: Job sandboxes
+**Status 2026-11-29:** part 1 in progress on `feature/job-sandboxes` (tasks 1–5 of 7 done; see [Roadmap](../../Roadmap.md)). Built in four parts:
+- **Part 1:** the sandbox and the launcher, with file tools only ([spec](2026-11-26-job-sandboxes-part1-design.md), [plan](../plans/2026-11-26-job-sandboxes-part1.md)).
+- **Part 2:** internet jobs: the egress filter, the `research` tool and the auto-split with its "Send" gate. MCP servers move into sandboxes.
+- **Part 3:** undo, history and trash, and the audit log and its UI.
+- **Part 4:** delegation, the secret broker and the internet-taint rule on memory.
+
+**Lenos, 2026-11-26, on the "Send" gate:** ideally the researcher → files handoff goes through **automatically, with checks**, either automated rules or a second model reviewing the handoff text, instead of a person pressing Send. Part 2 starts with the human gate; the automatic checks come after.
+
 A job-runner interface inside the harness; tool running moves behind it. Permission lists (profiles). The launcher service. A sandbox image. Files profile (no network) and internet profile (egress filter). Auto-split researcher → file job with visible handoff text. Per-job limits. Checkpoints, history/trash and "undo this job". The append-only audit log, plus a UI to read it. Job records and per-step logging (§7.1). Delegation only narrows. Internet-tainted jobs can't write memory. Secret broker.
 
 **Noted 2026-11-28 (Lenos asked about a 20 GB download):** before any profile can write a lot (running code, or a future download profile with its own size-limited "inbox" folder that a files job may later read), per-user **disk quotas** must be enforced by the operating system, not by Python, so one job can't fill the server's disk. Today only `write_file` writes, with model-typed content of a few KB per call.

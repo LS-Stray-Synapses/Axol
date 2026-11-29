@@ -63,14 +63,14 @@
   - `UserSpace.memory(source: str = "") -> MemoryTools`.
 - `file_tools.py` imports only `pathlib` and `from .paths import PathError, confined`, because it ships alone in the sandbox image.
 
-- [ ] **Step 1:** Write `tests/test_file_tools.py`:
+- [x] **Step 1:** Write `tests/test_file_tools.py`:
   - `test_file_tools_have_only_the_four_file_tools`: `set(FileTools(ws).registry()) == set(FILE_TOOL_NAMES)`, and the schema names equal `FILE_TOOL_NAMES`.
   - `test_file_tools_import_nothing_but_paths`: parse `modules/file_tools.py` with `ast`; its imports are a subset of `{"pathlib", ".paths"}`.
   - `test_memory_tools_offer_only_save_memory`: `set(MemoryTools(p).registry()) == {"save_memory"}`.
-- [ ] **Step 2:** Run `.venv/bin/pytest tests/test_file_tools.py -v`. Expected: FAIL (module not found).
-- [ ] **Step 3:** Move the file methods and schemas into `FileTools`, and the memory methods into `MemoryTools`. `LocalTools` delegates to both: its `tool_registry()` and `tool_schemas()` are the union in today's order, and its `source` property passes through to the memory tools. Add `UserSpace.memory()`.
-- [ ] **Step 4:** Run `.venv/bin/pytest -q`. Expected: all pass (118 before, plus 3).
-- [ ] **Step 5:** Commit: "File tools and memory tools are separate (the file tools will run in a sandbox)".
+- [x] **Step 2:** Run `.venv/bin/pytest tests/test_file_tools.py -v`. Expected: FAIL (module not found).
+- [x] **Step 3:** Move the file methods and schemas into `FileTools`, and the memory methods into `MemoryTools`. `LocalTools` delegates to both: its `tool_registry()` and `tool_schemas()` are the union in today's order, and its `source` property passes through to the memory tools. Add `UserSpace.memory()`.
+- [x] **Step 4:** Run `.venv/bin/pytest -q`. Expected: all pass (118 before, plus 3).
+- [x] **Step 5:** Commit: "File tools and memory tools are separate (the file tools will run in a sandbox)".
 
 ### Task 2: The sandbox tool server and its image
 
@@ -90,14 +90,14 @@
   - build with `podman build -f deploy/sandbox/Containerfile -t axol-sandbox .`
 - `.containerignore` adds `!deploy/sandbox/`. The harness image doesn't copy it, so nothing changes there.
 
-- [ ] **Step 1:** Write `tests/test_sandbox_server.py`. It starts the server with `mcp.client.stdio.stdio_client(StdioServerParameters(command=sys.executable, args=["-m", "modules.sandbox_server"], env={…, "AXOL_SANDBOX_WORKSPACE": str(ws)}))`, with `cwd` set to the repo.
+- [x] **Step 1:** Write `tests/test_sandbox_server.py`. It starts the server with `mcp.client.stdio.stdio_client(StdioServerParameters(command=sys.executable, args=["-m", "modules.sandbox_server"], env={…, "AXOL_SANDBOX_WORKSPACE": str(ws)}))`, with `cwd` set to the repo.
   - `test_server_lists_exactly_the_file_tools`: the names from `list_tools()` equal `set(FILE_TOOL_NAMES)`.
   - `test_write_then_read_round_trip`: `write_file("a/b.md", "hi")`, then `read_file` returns `"hi"`, and `ws/a/b.md` exists.
   - `test_paths_outside_are_refused`: `read_file("../x")` returns text starting with `"error:"`.
-- [ ] **Step 2:** Run `.venv/bin/pytest tests/test_sandbox_server.py -v`. Expected: FAIL.
-- [ ] **Step 3:** Implement the server with `mcp.server.mcpserver.MCPServer` (tool decorator, `run("stdio")`), then the Containerfile.
-- [ ] **Step 4:** Run the tests: PASS. Then run `podman build -f deploy/sandbox/Containerfile -t axol-sandbox .` and `printf '' | podman run --rm -i --network none axol-sandbox`, which should exit 0 at end of input.
-- [ ] **Step 5:** Commit: "The sandbox: an MCP server with the file tools, and its image".
+- [x] **Step 2:** Run `.venv/bin/pytest tests/test_sandbox_server.py -v`. Expected: FAIL.
+- [x] **Step 3:** Implement the server with `mcp.server.mcpserver.MCPServer` (tool decorator, `run("stdio")`), then the Containerfile.
+- [x] **Step 4:** Run the tests: PASS. Then run `podman build -f deploy/sandbox/Containerfile -t axol-sandbox .` and `printf '' | podman run --rm -i --network none axol-sandbox`, which should exit 0 at end of input.
+- [x] **Step 5:** Commit: "The sandbox: an MCP server with the file tools, and its image".
 
 ### Task 3: The launcher
 
@@ -123,7 +123,7 @@
   6. In `finally`, terminate the process and run `podman rm -f axol-job-<job>`.
   Every start, refusal and stop prints one line (to the journal).
 
-- [ ] **Step 1:** Write `tests/test_launcher.py`:
+- [x] **Step 1:** Write `tests/test_launcher.py`:
   - `test_podman_args_are_exactly_the_profile`: the full argument list for a sample request equals the expected list, and the only `-v` is `<root>/<user>:/workspace`.
   - `test_requests_with_anything_extra_are_refused`, parametrised over:
     - `b"nope"`;
@@ -138,10 +138,10 @@
   - `test_caps_per_user_and_total`: with a spawn that sleeps, a 3rd start for one user gets the exact per-user message, and a 5th start overall gets the total message.
   - `test_cleanup_runs_when_the_client_vanishes`: after the client closes mid-relay, the recorded commands include `rm -f axol-job-<job>`.
   - `test_time_limit_kills_the_sandbox`: with `seconds: 1` and a spawn that sleeps 30 s, the connection closes within 3 s and cleanup is recorded.
-- [ ] **Step 2:** Run `.venv/bin/pytest tests/test_launcher.py -v`. Expected: FAIL.
-- [ ] **Step 3:** Implement with `asyncio.start_unix_server`. Create the socket folder with mode 0700 and the socket with mode 0600. `sweep()` runs `podman ps -aq --filter label=axol.job` and `rm -f`s each one. `main()` reads `.env` and `profiles.json`, runs `sweep()`, then serves.
-- [ ] **Step 4:** Run the tests: PASS. Run `.venv/bin/pytest -q`: all pass.
-- [ ] **Step 5:** Commit: "The launcher: the only part that starts containers, and only from a profile".
+- [x] **Step 2:** Run `.venv/bin/pytest tests/test_launcher.py -v`. Expected: FAIL.
+- [x] **Step 3:** Implement with `asyncio.start_unix_server`. Create the socket folder with mode 0700 and the socket with mode 0600. `sweep()` runs `podman ps -aq --filter label=axol.job` and `rm -f`s each one. `main()` reads `.env` and `profiles.json`, runs `sweep()`, then serves.
+- [x] **Step 4:** Run the tests: PASS. Run `.venv/bin/pytest -q`: all pass.
+- [x] **Step 5:** Commit: "The launcher: the only part that starts containers, and only from a profile".
 
 ### Task 4: The job runner in the harness
 
@@ -159,7 +159,7 @@
   - `new_job_id() -> str` (`secrets.token_hex(8)`).
   - `JobRecords(db_path: Path, clock=time.time)`: `start(job, user, conversation, profile)`, `finish(job, state, tool_calls, error="")`, `get(job) -> dict | None`, and `interrupt_running() -> int`. States: `running`, `done`, `failed`, `stopped`, `interrupted`. The `jobs` table lives in `axol.db`.
 
-- [ ] **Step 1:** Write the tests.
+- [x] **Step 1:** Write the tests.
   - `test_job_records.py`:
     - `test_a_job_runs_then_finishes`;
     - `test_running_jobs_become_interrupted_at_start`;
@@ -172,10 +172,10 @@
     - `test_refusal_text_reaches_the_model` (an unknown user folder: the text contains the launcher's reason);
     - `test_tool_names_match_the_sandbox` (the `list_tools()` names from the session equal the `FILE_TOOL_SCHEMAS` names);
     - `test_a_failed_sandbox_call_is_marked_as_an_error` (a result with `is_error` from the sandbox, or any tool text starting with `error:`, reaches the agent as an error, so the UI card shows it in red; found 2026-11-27 when MCP hid the reason for a failed write. Since then `FileTools` returns failures as `error: …` text instead of raising).
-- [ ] **Step 2:** Run them: FAIL.
-- [ ] **Step 3:** Implement. To create the table, follow the `Accounts` pattern of a short-lived connection with WAL mode.
-- [ ] **Step 4:** Run `.venv/bin/pytest -q`: all pass.
-- [ ] **Step 5:** Commit: "The job runner: file tools go to a sandbox, opened only when needed".
+- [x] **Step 2:** Run them: FAIL.
+- [x] **Step 3:** Implement. To create the table, follow the `Accounts` pattern of a short-lived connection with WAL mode.
+- [x] **Step 4:** Run `.venv/bin/pytest -q`: all pass.
+- [x] **Step 5:** Commit: "The job runner: file tools go to a sandbox, opened only when needed".
 
 ### Task 5: Turns become jobs (limits, records, modes)
 
@@ -196,7 +196,7 @@
     5. In `finally`, always `aclose()` the tools and write the record with `tool_calls`.
   - **At startup:** `JobRecords.interrupt_running()`, and the local-mode warning line.
 
-- [ ] **Step 1:** Write the tests.
+- [x] **Step 1:** Write the tests.
   - `test_agent_limits.py` monkeypatches `modules.agent.AsyncOpenAI` with a fake whose stream always asks for `list_files`:
     - `test_the_51st_call_is_not_run`: with `max_tool_calls=50`, the fake registry is called exactly 50 times, the last event is the exact error message, and every `tool_call` in the history has a `tool` reply.
   - `test_settings.py`:
@@ -205,10 +205,10 @@
   - `test_api.py` (the module server runs with `AXOL_JOBS=local`):
     - `test_a_turn_leaves_a_job_record`, using `/scenario`-free text with the model unreachable: one record in state `failed`, with the owner's id;
     - `test_cancelling_a_turn_marks_the_job_stopped`.
-- [ ] **Step 2:** Run them: FAIL.
-- [ ] **Step 3:** Implement. Set `AXOL_JOBS=local` in the `web/playwright.config.ts` harness env, and in the README's dev command.
-- [ ] **Step 4:** Run `.venv/bin/pytest -q`, `npm test` and `npx tsc --noEmit` in `web/` (with `PATH=~/.local/node/bin:$PATH`), and `npm run e2e`: everything passes, e2e 22/22.
-- [ ] **Step 5:** Commit: "Each turn is a job: a record, 50 tool calls, 10 minutes, sandbox or local".
+- [x] **Step 2:** Run them: FAIL.
+- [x] **Step 3:** Implement. Set `AXOL_JOBS=local` in the `web/playwright.config.ts` harness env, and in the README's dev command.
+- [x] **Step 4:** Run `.venv/bin/pytest -q`, `npm test` and `npx tsc --noEmit` in `web/` (with `PATH=~/.local/node/bin:$PATH`), and `npm run e2e`: everything passes, e2e 22/22.
+- [x] **Step 5:** Commit: "Each turn is a job: a record, 50 tool calls, 10 minutes, sandbox or local".
 
 ### Task 6: Wire it into `./axol` and compose
 

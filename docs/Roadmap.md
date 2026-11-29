@@ -26,12 +26,12 @@ or project changes state.
 
 **3. Pick the next piece.** Suggested order, smallest and most needed first:
 
-| Next | Ready to build? | Start with |
-|---|---|---|
+| Next                                                                                                                                      | Ready to build?                               | Start with                                                                                                                                                                |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [Task A](#task-a-never-send-the-model-more-than-its-context-window): never send the model more than its window (a full chat breaks today) | yes: problem, fix and tests are written below | the tests listed in it, in a new `tests/test_context.py`. **Decide with Lenos first:** count with llama.cpp's `/tokenize` or estimate (he prefers numbers from llama.cpp) |
-| [Task B](#task-b-run-a-batch-of-tool-calls-really-in-parallel): run a batch of tool calls in parallel | yes, as above | its tests, in `tests/test_agent_limits.py`, next to the limit tests |
-| `./axol tune`, stage 1 ([below](#two-tracks-that-run-alongside-the-projects)) | needs a spec | a spec: what it tries, measures and chooses is in the design, §12, "Track: fitting every machine" |
-| Project 3, part 2: internet jobs ([below](#project-3-parts-2-to-4)) | needs a spec, and decisions | a spec, with Lenos: the egress-filter mechanism and the "Send" gate are his to decide |
+| [Task B](#task-b-run-a-batch-of-tool-calls-really-in-parallel): run a batch of tool calls in parallel                                     | yes, as above                                 | its tests, in `tests/test_agent_limits.py`, next to the limit tests                                                                                                       |
+| `./axol tune`, stage 1 ([below](#two-tracks-that-run-alongside-the-projects))                                                             | needs a spec                                  | a spec: what it tries, measures and chooses is in the design, §12, "Track: fitting every machine"                                                                         |
+| Project 3, part 2: internet jobs ([below](#project-3-parts-2-to-4))                                                                       | needs a spec, and decisions                   | a spec, from [what's next](Architecture/Sandboxes%20-%20next.md), steps 1–4; the egress-filter mechanism is Lenos's to decide                                                                                     |
 
 **4. How a piece of work goes** (as part 1 did):
 1. **Spec** in `superpowers/specs/<date>-<name>-design.md`: what and why, the options, "Done when". Model: [the part-1 spec](superpowers/specs/2026-11-26-job-sandboxes-part1-design.md).
@@ -236,6 +236,9 @@ The simple implementation comes first:
 The rest waits until we know more. The window each machine can afford comes from `./axol tune`.
 
 ## Project 3, parts 2 to 4
+
+Step by step, with direction and reasons: [Job sandboxes: what's next](Architecture/Sandboxes%20-%20next.md).
+
 
 | Part | What | Notes |
 |---|---|---|

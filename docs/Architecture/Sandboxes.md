@@ -176,6 +176,9 @@ Found and fixed during the proof:
 
 ## Not covered yet
 
+What comes next, step by step, with the reason for each: [Job sandboxes: what's next](Sandboxes%20-%20next.md).
+
+
 - **Internet jobs** (part 2): an egress filter, the `research` tool, and splitting a mixed task
   into an internet job and a files job, with the handoff shown and a "Send" gate. Later,
   automatic checks of the handoff instead of a click.

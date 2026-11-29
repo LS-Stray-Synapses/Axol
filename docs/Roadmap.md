@@ -9,6 +9,46 @@ Where every planned feature is written down, what's done, what's in progress, an
 need to know to pick the work up. **Updated 2026-11-29.** Keep this page current when a task
 or project changes state.
 
+## Continue from here
+
+**1. Get it running** (README, "Run it for development", in the repo root):
+- `pip install -r requirements.txt -r requirements-dev.txt` (new since November: `argon2-cffi`).
+- Run the harness with **`AXOL_JOBS=local`**. Without it, file tools need the launcher (`./axol start` sets that up).
+- The first start prints a one-time link for the first admin account.
+- Checks:
+  - `.venv/bin/pytest -q` (206 tests);
+  - from `web/`: `npm run typecheck`, `npm test` (117), `npm run e2e` (22).
+
+**2. Catch up on what changed** (all on `main`, not reviewed by Stefanos yet):
+1. [Accounts](Architecture/Accounts.md), then [ADR-0006](Decisions/ADR-0006-accounts.md): logins and each person's own space.
+2. [Sandboxes](Architecture/Sandboxes.md), then [ADR-0007](Decisions/ADR-0007-job-sandboxes.md): where the agent's tools run now.
+3. "Decisions made while building" and "Changes for anyone working on the backend" on this page.
+
+**3. Pick the next piece.** Suggested order, smallest and most needed first:
+
+| Next | Ready to build? | Start with |
+|---|---|---|
+| [Task A](#task-a-never-send-the-model-more-than-its-context-window): never send the model more than its window (a full chat breaks today) | yes: problem, fix and tests are written below | the tests listed in it, in a new `tests/test_context.py`. **Decide with Lenos first:** count with llama.cpp's `/tokenize` or estimate (he prefers numbers from llama.cpp) |
+| [Task B](#task-b-run-a-batch-of-tool-calls-really-in-parallel): run a batch of tool calls in parallel | yes, as above | its tests, in `tests/test_agent_limits.py`, next to the limit tests |
+| `./axol tune`, stage 1 ([below](#two-tracks-that-run-alongside-the-projects)) | needs a spec | a spec: what it tries, measures and chooses is in the design, §12, "Track: fitting every machine" |
+| Project 3, part 2: internet jobs ([below](#project-3-parts-2-to-4)) | needs a spec, and decisions | a spec, with Lenos: the egress-filter mechanism and the "Send" gate are his to decide |
+
+**4. How a piece of work goes** (as part 1 did):
+1. **Spec** in `superpowers/specs/<date>-<name>-design.md`: what and why, the options, "Done when". Model: [the part-1 spec](superpowers/specs/2026-11-26-job-sandboxes-part1-design.md).
+2. **Plan** in `superpowers/plans/<date>-<name>.md`: tasks, each with its tests first, exact messages and flags. Model: [the part-1 plan](superpowers/plans/2026-11-26-job-sandboxes-part1.md). Tick its boxes as you go.
+3. **Build** task by task: tests first, then the code; one commit per task.
+4. **Prove and write it up:**
+   - run its "Done when" in the real containers (`./axol start`);
+   - write a guide in `Architecture/`, an ADR for a big choice, and the [Threat Model](Architecture/Threat%20Model.md) rows;
+   - add a review note in [Reviews](Reviews/), so the other person knows what to check.
+5. **Update this page:** the status table, and the task or project's state.
+
+A new design question (anything in the design's §13, "Decided by Lenos") is decided with Lenos, and its answer goes into the spec or an ADR.
+
+> [!note] Links to code
+> Links like `../modules/jobs.py` point outside the vault (the vault is only `docs/`), so
+> Obsidian can't open them. They work on GitHub and in VS Code.
+
 ## Where things are written down
 
 | Document | What it holds |
@@ -26,19 +66,19 @@ how far it got.
 
 ## Status at a glance
 
-| # | Project | Status | Where |
-|---|---|---|---|
-| 1 | Containers | ✅ done, on `main` | [Containers](Architecture/Containers.md), [ADR-0005](Decisions/ADR-0005-containers.md) |
-| 1b | `./axol` (setup, start, update…) | ✅ done, on `main` | README, [Containers](Architecture/Containers.md) |
-| 2 | People and logins | ✅ done, on `main` (**not reviewed by Stefanos yet**) | [Accounts](Architecture/Accounts.md), [ADR-0006](Decisions/ADR-0006-accounts.md), [spec](superpowers/specs/2026-11-25-people-and-logins-design.md), [plan](superpowers/plans/2026-11-25-people-and-logins.md) |
-| 3 | Job sandboxes | 🔶 **part 1 of 4 done** (2026-11-29, on `main`); parts 2 to 4 next | [Sandboxes](Architecture/Sandboxes.md), [ADR-0007](Decisions/ADR-0007-job-sandboxes.md), [spec](superpowers/specs/2026-11-26-job-sandboxes-part1-design.md), [plan](superpowers/plans/2026-11-26-job-sandboxes-part1.md) |
-| 4 | GPU server | outline only | design §8, §12 |
-| 5 | Watchdog and recovery | outline only | design §7, §10, §12 |
-| 6 | Safe evolution | outline only | design §9, §12 |
-| 7 | The desktop app | outline only | design §11, §12 |
-| 8 | Windows and macOS (**the last goal**) | outline only | design §12, project 8 |
-| — | Track: fitting every machine (`./axol tune`, a settings screen) | planned; stage 1 can start any time | design §12, below |
-| — | Track: managing the context | the meter ✅; task A next; the method is left open | design §12, below |
+| #   | Project                                                         | Status                                                             | Where                                                                                                                                                                                                                    |
+| --- | --------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Containers                                                      | ✅ done, on `main`                                                  | [Containers](Architecture/Containers.md), [ADR-0005](Decisions/ADR-0005-containers.md)                                                                                                                                   |
+| 1b  | `./axol` (setup, start, update…)                                | ✅ done, on `main`                                                  | README, [Containers](Architecture/Containers.md)                                                                                                                                                                         |
+| 2   | People and logins                                               | ✅ done, on `main` (**not reviewed by Stefanos yet**)               | [Accounts](Architecture/Accounts.md), [ADR-0006](Decisions/ADR-0006-accounts.md), [spec](superpowers/specs/2026-11-25-people-and-logins-design.md), [plan](superpowers/plans/2026-11-25-people-and-logins.md)            |
+| 3   | Job sandboxes                                                   | 🔶 **part 1 of 4 done** (2026-11-29, on `main`); parts 2 to 4 next | [Sandboxes](Architecture/Sandboxes.md), [ADR-0007](Decisions/ADR-0007-job-sandboxes.md), [spec](superpowers/specs/2026-11-26-job-sandboxes-part1-design.md), [plan](superpowers/plans/2026-11-26-job-sandboxes-part1.md) |
+| 4   | GPU server                                                      | outline only                                                       | design §8, §12                                                                                                                                                                                                           |
+| 5   | Watchdog and recovery                                           | outline only                                                       | design §7, §10, §12                                                                                                                                                                                                      |
+| 6   | Safe evolution                                                  | outline only                                                       | design §9, §12                                                                                                                                                                                                           |
+| 7   | The desktop app                                                 | outline only                                                       | design §11, §12                                                                                                                                                                                                          |
+| 8   | Windows and macOS (**the last goal**)                           | outline only                                                       | design §12, project 8                                                                                                                                                                                                    |
+| —   | Track: fitting every machine (`./axol tune`, a settings screen) | planned; stage 1 can start any time                                | design §12, below                                                                                                                                                                                                        |
+| —   | Track: managing the context                                     | the meter ✅; task A next; the method is left open                  | design §12, below                                                                                                                                                                                                        |
 
 ### What's on `main` since 2026-11-25
 - **Projects 2 and 3 (part 1) were merged into `main` on 2026-11-29**, without a separate review, so that work can carry on from `main`.
@@ -258,4 +298,4 @@ These were made on the two branches; read them before coding:
   (`requirements-dev.txt`, which brings `httpx`), so a module that imports one of those passes
   every test but crashes the container. That happened once (2026-11-29), so build and start the
   image after adding an import.
-- **Test counts on 2026-11-29:** Python 206, UI 116, browser 22. See the README's "Checks".
+- **Test counts on 2026-11-29:** Python 206, UI 117, browser 22. See the README's "Checks".

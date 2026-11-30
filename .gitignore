@@ -16,6 +16,7 @@ __pycache__/
 *.py[oc]
 *.egg-info/
 .venv/
+.pytest_cache/
 
 # Web (also covered by web/.gitignore)
 node_modules/

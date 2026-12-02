@@ -144,9 +144,15 @@ Containers are disposable, so nothing important lives inside them:
 | `security_opt: [no-new-privileges]` | nothing inside can gain more rights later (`NoNewPrivs: 1`) |
 | `mem_limit` (1 GB / 12 GB), `cpus: 2` (harness), `pids_limit` (128 / 256) | a runaway loop or fork bomb can't freeze the laptop |
 
-**Why the model container isn't read-only.** The GPU driver lives on the host, and the NVIDIA Container Toolkit's CDI hooks bring it in at start: they mount the driver's libraries (`libcuda.so.595.99.02`), then write the short-name links (`libcuda.so.1`, hook `create-symlinks`) and the library cache (`update-ldcache`) into the container's root filesystem. From toolkit 1.20 those writes fail on a read-only root, so the container never starts (`error executing hook nvidia-cdi-hook`). Disabling the two hooks isn't an option: `llama-server` then can't find `libcuda.so.1`.
+**Why the model container isn't read-only.**
+- The GPU driver lives on the host. At start, the NVIDIA Container Toolkit's CDI hooks mount its libraries (`libcuda.so.595.99.02`), then **write** links (`libcuda.so.1`, hook `create-symlinks`) and the library cache (`update-ldcache`) into the container.
+- From toolkit 1.20, those writes fail on a read-only root, so the container never starts (`error executing hook nvidia-cdi-hook`).
+- Turning the two hooks off doesn't work either: `llama-server` then can't find `libcuda.so.1`.
 
-What that costs is small. The server runs as user 10001, which owns nothing in the image, so it still can't change its own programs (`touch /usr/local/bin/llama-server` → *Permission denied*). The only places it can write are `/tmp` (the 64 MB tmpfs), `/var/tmp` and `/run/lock`. It still has no capabilities, `no-new-privileges` and no internet.
+**What that costs is small:**
+- The server runs as user 10001, which owns nothing in the image, so it still can't change its own programs (`touch /usr/local/bin/llama-server` → *Permission denied*).
+- It can write only to `/tmp` (64 MB, in memory), `/var/tmp` and `/run/lock`.
+- It still has no capabilities, `no-new-privileges` and no internet.
 
 ### 9. Only Axol's own page may open the WebSocket
 Browsers let any website open a WebSocket to `localhost`, so a page you had open could have driven the agent. The harness checks the `Origin` header against `AXOL_ALLOWED_ORIGINS` and refuses everything else with HTTP 403 ([`modules/origins.py`](../../modules/origins.py)). Containers alone don't fix this, because the browser runs on the same machine.

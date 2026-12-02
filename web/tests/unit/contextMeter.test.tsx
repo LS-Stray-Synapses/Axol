@@ -1,32 +1,49 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { ContextMeter } from "../../src/components/ContextMeter";
 
-const meter = () => screen.getByTitle(/context window/);
+const ring = () => screen.getByRole("button", { name: /context window/ });
+const level = () => ring().closest("[data-context]")!.getAttribute("data-level");
+const HALF = { input_tokens: 9000, output_tokens: 300, context_tokens: 4512, context_window: 8192 };
 
 describe("ContextMeter", () => {
-  it("shows how full the model's context window got", () => {
-    render(<ContextMeter usage={{ input_tokens: 9000, output_tokens: 300, context_tokens: 4512, context_window: 8192 }} />);
-    expect(meter().textContent).toContain("4,512 / 8,192");
-    expect(meter().getAttribute("data-level")).toBe("ok");
+  it("is only a ring: the numbers are in its name, not on screen", () => {
+    render(<ContextMeter usage={HALF} />);
+    expect(ring().getAttribute("aria-label")).toBe("context window 55% full");
+    expect(ring().textContent).toBe("");
+    expect(level()).toBe("ok");
   });
 
   it("warns as it fills, and turns red near the end", () => {
-    const { rerender } = render(<ContextMeter usage={{ input_tokens: 1, output_tokens: 1, context_tokens: 6000, context_window: 8192 }} />);
-    expect(meter().getAttribute("data-level")).toBe("warn"); // 73%
-    rerender(<ContextMeter usage={{ input_tokens: 1, output_tokens: 1, context_tokens: 7500, context_window: 8192 }} />);
-    expect(meter().getAttribute("data-level")).toBe("full"); // 92%
+    const { rerender } = render(<ContextMeter usage={{ ...HALF, context_tokens: 6000 }} />);
+    expect(level()).toBe("warn"); // 73%
+    rerender(<ContextMeter usage={{ ...HALF, context_tokens: 7500 }} />);
+    expect(level()).toBe("full"); // 92%
   });
 
-  it("shows only the tokens when the window isn't known", () => {
+  it("shows the details when pressed", () => {
+    render(<ContextMeter usage={HALF} />);
+    fireEvent.click(ring());
+    const details = screen.getByRole("menu");
+    expect(details.textContent).toContain("4,512 of 8,192 tokens");
+    expect(details.textContent).toContain("55%");
+    expect(details.textContent).toContain("read 9,000");
+    expect(details.textContent).toContain("wrote 300");
+  });
+
+  it("says when the window's size isn't known", () => {
     render(<ContextMeter usage={{ input_tokens: 1, output_tokens: 1, context_tokens: 4512 }} />);
-    expect(meter().textContent).toContain("4,512");
-    expect(meter().textContent).not.toContain("/");
+    expect(ring().getAttribute("aria-label")).toBe("context window: 4,512 tokens");
+    fireEvent.click(ring());
+    expect(screen.getByRole("menu").textContent).toContain("didn't say how many fit");
   });
 
-  it("shows nothing without a context count", () => {
-    const { container } = render(<ContextMeter usage={{ input_tokens: 1, output_tokens: 1 }} />);
-    expect(container.textContent).toBe("");
+  it("is an empty ring before the chat's first answer", () => {
+    render(<ContextMeter usage={undefined} />);
+    expect(ring().getAttribute("aria-label")).toBe("context window: no numbers yet");
+    expect(level()).toBe("none");
+    fireEvent.click(ring());
+    expect(screen.getByRole("menu").textContent).toContain("after the model's next answer");
   });
 });

@@ -163,6 +163,23 @@ Found and fixed during the proof:
 - **The journal was copying everything a sandbox printed**, which means file names and contents. Podman's default log driver here is journald. Fixed with `--log-driver none`.
 - **An oversized request was refused but not logged.** Fixed: it's logged now.
 
+## Decisions made while building
+
+Where the build added to or changed the plan, and why:
+
+| Decision | Why |
+|---|---|
+| Podman's own `--timeout 600` on every sandbox | it kills the box even if the launcher dies |
+| `read_file` up to 50 KB; a sandbox message up to 1 MB | the model's window is 8K tokens; one box mustn't fill the shared harness's memory |
+| Tools never raise; failures are text starting with `error:` | the model can act on it, and the UI shows a red card |
+| Sandbox logging off (`--log-driver none`) | Podman was copying file contents into the system journal |
+| `axol.service` *wants* the launcher, not *requires* it | with "requires", a launcher restart restarted all of Axol mid-chat |
+| The launcher restarts (doesn't rebuild) when `deploy/launcher/` or `deploy/axolctl.py` change | it runs from the repo on the host, in no image |
+| The sandbox's MCP session lives in a task of its own | the model may call tools in parallel, and anyio needs one task per session |
+| `communicate()`, not `wait()`, when a sandbox ends | `wait()` could hang forever on unread output and never free the place |
+
+**Still open:** pin the harness image by digest, as the sandbox is; move the `time` tool into a sandbox (part 2).
+
 ## Troubleshooting
 
 | Symptom | Fix |
@@ -175,6 +192,9 @@ Found and fixed during the proof:
 | compose refuses: `XDG_RUNTIME_DIR` | You're in a shell without a login session (`sudo -u`, `su`). Log in as the user that runs Axol |
 
 ## Not covered yet
+
+What comes next, step by step, with the reason for each: [Job sandboxes: what's next](Sandboxes%20-%20next.md).
+
 
 - **Internet jobs** (part 2): an egress filter, the `research` tool, and splitting a mixed task
   into an internet job and a files job, with the handoff shown and a "Send" gate. Later,

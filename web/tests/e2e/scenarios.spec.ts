@@ -84,7 +84,9 @@ test("basic: thinking, streamed markdown, highlighted code, usage", async ({ pag
   // shiki loaded and colored the python block
   await expect(msg.locator("pre code span[style*='color']").first()).toBeVisible();
   await expect(page.locator("[data-usage]")).toContainText("812");
-  await expect(page.locator("[data-context]")).toContainText("976 / 8,192");
+  await expect(page.locator("[data-context]")).toHaveAttribute("data-level", "ok");
+  await page.locator("[data-context] button").click();
+  await expect(page.locator("[data-context]")).toContainText("976 of 8,192 tokens");
   await expect(page.locator("[data-composer]")).toBeEnabled();
 });
 

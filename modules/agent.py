@@ -1,9 +1,24 @@
 from openai import AsyncOpenAI
+import asyncio
 import json
 import uuid
 import inspect
 
 from .models import fetch_context_window
+
+
+MAX_PARALLEL_TOOLS = 8  # a batch's calls running at the same time
+STOPPED = "error: stopped before it finished"
+
+
+def card_args(arguments: str) -> dict:
+    """The arguments to show on a tool's card: always an object, even when the model's JSON is broken."""
+    try:
+        args = json.loads(arguments or "{}")
+    except ValueError:
+        return {}
+    return args if isinstance(args, dict) else {}
+
 
 class Agent():
     def __init__(self, local_tools, mcp_tools, model_name: str, models: dict, messages: list[dict] | None = None):
@@ -33,6 +48,15 @@ class Agent():
             result = await  self.mcp_tools.sessions[name].call_tool(name, args)
             return "\n".join(c.text for c in result.content if hasattr(c, "text"))
         return f"error: unknown tool {name}"
+
+    async def safe_call(self, call: dict, tools=None) -> tuple[str, bool]:
+        """Run one tool call. Any failure comes back as `error:` text; only cancellation escapes."""
+        try:
+            args = json.loads(call["arguments"] or "{}")
+            result = await self.call_tool(call["name"], args, tools)
+        except Exception as error:
+            return f"error: {type(error).__name__}: {error}", True
+        return result, result.startswith("error:")
 
     async def context_window(self, model_name: str) -> int | None:
         if model_name not in self._windows:
@@ -141,37 +165,60 @@ class Agent():
                     yield {"type": "done", "usage": totals}
                     return
 
-                # Execute requested tools
-                for n, call in enumerate(tool_calls):
-                    if max_tool_calls is not None and calls_run >= max_tool_calls:
-                        # Every call the model asked for still gets a reply, or the next
-                        # turn's history would be malformed.
-                        for unrun in tool_calls[n:]:
-                            history.append({"role": "tool", "tool_call_id": unrun["id"],
-                                            "content": "error: stopped, job limit reached"})
-                        yield {"type": "error",
-                               "message": f"stopped: this job reached its limit of {max_tool_calls} tool calls"}
-                        return
-                    calls_run += 1
-                    name = call["name"]
-                    args = json.loads(call["arguments"] or "{}")
-                    model_call_id = call["id"]
-                    frontend_id = str(uuid.uuid4())
+                # Execute requested tools. The batch is split at the job's limit before any
+                # of it runs: the first calls that fit are allowed, the rest are refused.
+                allowed = tool_calls
+                if max_tool_calls is not None:
+                    allowed = tool_calls[:max(0, max_tool_calls - calls_run)]
+                refused = tool_calls[len(allowed):]
+                calls_run += len(allowed)
 
-                    yield {"type": "tool_call", "id": frontend_id, "name": name, "args": args}
+                frontend_ids = [str(uuid.uuid4()) for _ in allowed]
+                replies = [STOPPED] * len(allowed)
+                tasks = []
+                try:
+                    # Announce every allowed call first, so all the cards appear at once
+                    for call, frontend_id in zip(allowed, frontend_ids):
+                        yield {"type": "tool_call", "id": frontend_id, "name": call["name"],
+                               "args": card_args(call["arguments"])}
 
-                    try:
-                        result = await self.call_tool(name, args, tools)
-                        is_error = str(result).startswith("error:")  # tools explain failures as text
-                    except Exception as error:
-                        result = str(error)
-                        is_error = True
+                    # Run them together, at most MAX_PARALLEL_TOOLS at once
+                    gate = asyncio.Semaphore(MAX_PARALLEL_TOOLS)
 
-                    # Save result for llama.cpp (OpenAI format)
-                    history.append({"role": "tool", "tool_call_id": model_call_id, "content": str(result)})
+                    async def run_one(i, call):
+                        async with gate:
+                            return i, *await self.safe_call(call, tools)
 
-                    # Send result to frontend
-                    yield {"type": "tool_result", "id": frontend_id, "name": name, "result": str(result), "is_error": is_error}
+                    tasks = [asyncio.create_task(run_one(i, call)) for i, call in enumerate(allowed)]
 
+                    # Send each result to the frontend as it finishes, and keep it in its slot
+                    for next_done in asyncio.as_completed(tasks):
+                        i, result, is_error = await next_done
+                        replies[i] = result
+                        yield {"type": "tool_result", "id": frontend_ids[i], "name": allowed[i]["name"],
+                               "result": result, "is_error": is_error}
+                finally:
+                    # Done, stopped or timed out: no tool outlives the batch, and every call
+                    # the model asked for gets exactly one reply, or the next turn's history
+                    # would be malformed (run_turn saves it even after a Stop).
+                    for task in tasks:
+                        task.cancel()  # does nothing to a task that already finished
+                    await asyncio.gather(*tasks, return_exceptions=True)
+                    for task in tasks:
+                        if not task.cancelled() and task.exception() is None:
+                            i, result, _ = task.result()  # finished in the same instant as the Stop
+                            replies[i] = result
+
+                    # Save results for llama.cpp (OpenAI format), in the model's order
+                    for call, result in zip(allowed, replies):
+                        history.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+                    for call in refused:
+                        history.append({"role": "tool", "tool_call_id": call["id"],
+                                        "content": "error: stopped, job limit reached"})
+
+                if refused:
+                    yield {"type": "error",
+                           "message": f"stopped: this job reached its limit of {max_tool_calls} tool calls"}
+                    return
         finally:
             await client.close()

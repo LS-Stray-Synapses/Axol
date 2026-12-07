@@ -85,8 +85,8 @@
 **Files:** none changed (fix anything that breaks).
 
 - [x] **Step 1:** Run `.venv/bin/pytest -q`, then in `web/`: `npm test`, `npm run typecheck`, `npm run e2e`. Expected: everything passes. (2026-12-07: 215 Python, 117 unit, typecheck clean, e2e 22/22.)
-- [ ] **Step 2:** Run `./axol rebuild`. Ask Axol to read several files at once: all the cards appear, then fill in. Not run yet: the containers can't be built on the development Mac, so this is done on the Ubuntu PC.
-- [ ] **Step 3:** While it runs, `podman ps --filter label=axol.job` shows **one** sandbox for the job. Not run yet, for the same reason.
+- [x] **Step 2:** Run `./axol rebuild`. Ask Axol to read several files at once: all the cards appear, then fill in. (2026-12-07, on the Ubuntu PC, since the containers can't be built on the development Mac: three `read_file` cards appeared together, each with its own file's text, and a follow-up question in the same chat worked.)
+- [x] **Step 3:** While it runs, `podman ps --filter label=axol.job` shows **one** sandbox for the job. (Only `axol-job-648dba50cdf61dfb`, the whole time.)
 
 ### Task 4: Prove it and write it down
 
@@ -97,7 +97,7 @@
   - `docs/Tasks/Task B - parallel tool calls.md` (its status);
   - `docs/Roadmap.md` ("Next pieces").
 
-- [ ] **Step 1:** Go through the spec's "Done when" 1 to 8, writing each command and what it showed.
-- [ ] **Step 2:** Update the status lines and the Roadmap.
-- [ ] **Step 3:** Write the review note for Lenos: what changed, the choices (`as_completed`, the cap of 8, the stopped text), and the proof.
-- [ ] **Step 4:** Commit: "Docs: parallel tool calls are done, with the proof".
+- [x] **Step 1:** Go through the spec's "Done when" 1 to 8, writing each command and what it showed.
+- [x] **Step 2:** Update the status lines and the Roadmap.
+- [x] **Step 3:** Write the review note for Lenos: what changed, the choices (`as_completed`, the cap of 8, the stopped text), and the proof.
+- [x] **Step 4:** Commit: "Docs: parallel tool calls are done, with the proof".

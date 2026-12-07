@@ -5,7 +5,7 @@ tags: [index, roadmap]
 ---
 # Roadmap
 
-What's done, what's next, and where each piece is written down. **Updated 2026-11-29.**
+What's done, what's next, and where each piece is written down. **Updated 2026-12-07.**
 Keep it current when something changes state.
 
 > [!important] The end goal
@@ -22,7 +22,7 @@ Keep it current when something changes state.
 | Piece | Ready? |
 |---|---|
 | [Task A: never overflow the model's window](Tasks/Task%20A%20-%20fit%20the%20context.md) | yes, after one decision (see "Open decisions") |
-| [Task B: parallel tool calls](Tasks/Task%20B%20-%20parallel%20tool%20calls.md) | yes |
+| [Task B: parallel tool calls](Tasks/Task%20B%20-%20parallel%20tool%20calls.md) | done ✅, waiting for review ([review note](Reviews/2026-12-07%20Parallel%20tool%20calls.md)) |
 | Job sandboxes, part 2: internet jobs ([steps 1–4](Architecture/Sandboxes%20-%20next.md)) | needs a spec |
 | `./axol tune`: the best model settings for each machine (design §12) | needs a spec |
 

@@ -84,9 +84,9 @@
 
 **Files:** none changed (fix anything that breaks).
 
-- [ ] **Step 1:** Run `.venv/bin/pytest -q`, then in `web/`: `npm test`, `npm run typecheck`, `npm run e2e`. Expected: everything passes.
-- [ ] **Step 2:** Run `./axol rebuild`. Ask Axol to read several files at once: all the cards appear, then fill in.
-- [ ] **Step 3:** While it runs, `podman ps --filter label=axol.job` shows **one** sandbox for the job.
+- [x] **Step 1:** Run `.venv/bin/pytest -q`, then in `web/`: `npm test`, `npm run typecheck`, `npm run e2e`. Expected: everything passes. (2026-12-07: 215 Python, 117 unit, typecheck clean, e2e 22/22.)
+- [ ] **Step 2:** Run `./axol rebuild`. Ask Axol to read several files at once: all the cards appear, then fill in. Not run yet: the containers can't be built on the development Mac, so this is done on the Ubuntu PC.
+- [ ] **Step 3:** While it runs, `podman ps --filter label=axol.job` shows **one** sandbox for the job. Not run yet, for the same reason.
 
 ### Task 4: Prove it and write it down
 

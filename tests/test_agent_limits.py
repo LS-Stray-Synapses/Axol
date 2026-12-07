@@ -1,7 +1,11 @@
-"""The agent loop stops a job at its tool-call limit, and marks failed tools as errors."""
+"""The agent loop: the tool-call limit, errors, and batches of tools run together."""
 
 import asyncio
+import json
+import time
 from types import SimpleNamespace as NS
+
+import pytest
 
 import modules.agent as agent_module
 from modules.agent import Agent
@@ -9,13 +13,14 @@ from modules.models import ModelConfig
 
 
 class FakeStream:
-    """One model reply: a single tool call, or plain text when `text` is given."""
-    def __init__(self, n, tool="list_files", text=None):
+    """One model reply: tool calls (one, or the batch in `calls`), or plain text when `text` is given."""
+    def __init__(self, n, tool="list_files", text=None, calls=None):
         if text is not None:
             delta = NS(content=text, tool_calls=None, reasoning_content=None, reasoning=None)
         else:
-            call = NS(index=0, id=f"call-{n}", function=NS(name=tool, arguments="{}"))
-            delta = NS(content=None, tool_calls=[call], reasoning_content=None, reasoning=None)
+            calls = calls or [(tool, "{}")]
+            tool_calls = [NS(index=i, id=f"call-{n}-{i}", function=NS(name=name, arguments=arguments)) for i, (name, arguments) in enumerate(calls)]
+            delta = NS(content=None, tool_calls=tool_calls, reasoning_content=None, reasoning=None)
         self.chunks = [NS(choices=[NS(delta=delta)])]
 
     def __aiter__(self):
@@ -27,10 +32,11 @@ class FakeStream:
 
 
 class FakeClient:
-    """A model that asks for a tool every time (or answers with text once `answer_after` is reached)."""
+    """A model that asks for `tool` (or the whole `batch`) every time, or answers with text once `answer_after` is reached."""
     replies = 0
     answer_after = None
     tool = "list_files"
+    batch = None
 
     def __init__(self, **_):
         self.chat = NS(completions=NS(create=self.create))
@@ -39,7 +45,7 @@ class FakeClient:
         FakeClient.replies += 1
         if FakeClient.answer_after is not None and FakeClient.replies > FakeClient.answer_after:
             return FakeStream(FakeClient.replies, text="done")
-        return FakeStream(FakeClient.replies, tool=FakeClient.tool)
+        return FakeStream(FakeClient.replies, tool=FakeClient.tool, calls=FakeClient.batch)
 
     async def close(self):
         pass
@@ -60,6 +66,38 @@ class Tools:
         return {"list_files": tool}
 
 
+class SlowTools:
+    """Async tools that take time, counting how many run at once and which finished."""
+    def __init__(self):
+        self.started = self.running = self.peak = 0
+        self.finished = []
+    
+    def tool_schemas(self):
+        return []
+
+    def tool_registry(self):
+        async def sleep(seconds):
+            self.started += 1
+            self.running += 1
+            self.peak = max(self.peak, self.running)
+            try:
+                await asyncio.sleep(seconds)
+            finally:
+                self.running -= 1
+            self.finished.append(seconds)
+            return f"slept {seconds}"
+        
+        async def boom():
+            raise Exception("boom broke")
+        
+        return {"sleep": sleep, "boom": boom}
+
+
+def sleeps(*seconds):
+    """A batch of `sleep` calls, one per duration."""
+    return [("sleep", json.dumps({"seconds": s})) for s in seconds]
+
+
 class NoMCP:
     sessions = {}
 
@@ -67,10 +105,19 @@ class NoMCP:
         return []
 
 
-def run_turn(monkeypatch, tools, **kwargs):
-    FakeClient.replies = 0
+@pytest.fixture(autouse=True)
+def fresh_fake_model():
+    FakeClient.replies, FakeClient.answer_after = 0, None
+    FakeClient.tool, FakeClient.batch = "list_files", None
+
+
+def new_agent(monkeypatch, tools):
     monkeypatch.setattr(agent_module, "AsyncOpenAI", FakeClient)
-    agent = Agent(tools, NoMCP(), "m", {"m": ModelConfig(host="http://x", model="m")})
+    return Agent(tools, NoMCP(), "m", {"m": ModelConfig(host="http://x", model="m")})
+
+
+def run_turn(monkeypatch, tools, **kwargs):
+    agent = new_agent(monkeypatch, tools)
     history = [{"role": "system", "content": "s"}]
 
     async def collect():

@@ -97,7 +97,7 @@ def cuda_arch(compute_cap: str) -> str:
 
 def driver_cuda_version(nvidia_smi_output: str) -> tuple[int, int] | None:
     """The newest CUDA the driver supports, from `nvidia-smi`'s header ("CUDA Version: 13.2")."""
-    m = re.search(r"CUDA Version:\s*(\d+)\.(\d+)", nvidia_smi_output)
+    m = re.search(r"CUDA (?:UMD )?Version:\s*(\d+)\.(\d+)", nvidia_smi_output)
     return (int(m.group(1)), int(m.group(2))) if m else None
 
 

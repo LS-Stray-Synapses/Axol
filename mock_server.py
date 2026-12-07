@@ -436,9 +436,11 @@ async def run_turn(t: Turn, text: str, conversation_id: str | None = None) -> No
         history = [system, *sessions.load(conversation_id)]
         logged = len(history)
         state = "done"
-        async with asyncio.timeout(JOB_SECONDS):
-            async for event in agent.run_agent(text, history, model_name=t.model_name, tools=tools,
-                                               max_tool_calls=JOB_TOOL_CALLS):
+        turn = agent.run_agent(text, history, model_name=t.model_name, tools=tools, max_tool_calls=JOB_TOOL_CALLS)
+        # Closed on the way out, even when Stop lands while an event is being sent, so its
+        # tools are stopped and every call answered before the finally below saves the turn.
+        async with asyncio.timeout(JOB_SECONDS), contextlib.aclosing(turn) as events:
+            async for event in events:
                 if event.get("type") == "error":
                     state, error = ("stopped" if event["message"].startswith("stopped:") else "failed"), event["message"]
                 await t.send(event)

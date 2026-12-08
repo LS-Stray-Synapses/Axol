@@ -36,23 +36,23 @@ Most agent frameworks are tuned for one model or provider, and switching models 
 
 ```text
 ┌─────────────────────────────────────────────┐
-│                 Axol prototype               │
+│                 Axol prototype              │
 │                                             │
 │   ┌───────────────────────────────────────┐ │
-│   │        Web UI / browser client       │ │
-│   │   React app + socket event contract │ │
-│   └──────────────────────┬────────────────┘ │
-│                          │                  │
-│   ┌──────────────────────▼────────────────┐ │
-│   │   Prototype harness / runtime adapter  │ │
+│   │        Web UI / browser client        │ │
+│   │   React app + socket event contract   │ │
+│   └───────────────────┬───────────────────┘ │
+│                       │                     │
+│   ┌───────────────────▼───────────────────┐ │
+│   │   Prototype harness / runtime adapter │ │
 │   │ thinking/text stream, agent loop and  │ │
-│   │      tool + plugin orchestration       │ │
-│   └───────────────┬────────────────────────┘ │
-│                   │                          │
-│   ┌───────────────▼────────────────┐        │
-│   │  Local tools + MCP tools +     │        │
-│   │ model config / OpenAI client   │        │
-│   └────────────────────────────────┘        │
+│   │      tool + plugin orchestration      │ │
+│   └───────────────────┬───────────────────┘ │
+│                       │                     │
+│       ┌───────────────▼────────────────┐    │
+│       │  Local tools + MCP tools +     │    │
+│       │ model config / OpenAI client   │    │
+│       └────────────────────────────────┘    │
 └─────────────────────────────────────────────┘
 ```
 

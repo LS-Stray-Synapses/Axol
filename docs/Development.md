@@ -22,9 +22,9 @@ cd web && npm run dev                                                    # the U
 
 ## Check it
 
-| What | Command | Count (2026-11-29) |
+| What | Command | Count (2026-12-12) |
 |---|---|---|
-| Python | `.venv/bin/pytest -q` | 206 |
+| Python | `.venv/bin/pytest -q` | 215 |
 | UI types | `npm run typecheck` (in `web/`) | — |
 | UI | `npm test` (in `web/`) | 117 |
 | Browser | `npm run e2e` (in `web/`) | 22 |
@@ -57,3 +57,5 @@ New design questions are decided with Lenos, and the answer goes into the spec o
 | Updating an older install | `./axol update`, then **`./axol start` once** (the old `./axol` doesn't know the launcher) |
 | Links like `../modules/jobs.py` don't open in Obsidian | The vault is only `docs/`. They work on GitHub and in VS Code |
 | `rootless netns: kill network process: permission denied` on a rebuild | Harmless Podman noise |
+| `npm run e2e` fails on a fresh machine: Playwright has no browser yet | Once, in `web/`: `npx playwright install chromium` |
+| `Task exception was never retrieved … BrokenPipeError` after `pytest -q` | Harmless: some launcher tests hang up on purpose, and `pump()` in `deploy/launcher/launcher.py` doesn't read that error. No test fails. Making it quiet is a small task for later |

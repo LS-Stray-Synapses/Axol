@@ -20,8 +20,8 @@ Each step gets a spec and a plan before it's built ([how a piece of work goes](.
 - **No silent fallback.** If a sandbox can't do something, the tool says `error: …`. *Why:* a quiet fallback would remove a wall without anyone noticing.
 - **Prove it in the real containers** (a "Done when" list), and add its rows to the [Threat Model](Threat%20Model.md). *Why:* tests alone missed real problems in part 1 (the log driver, an unlogged refusal).
 
-## Now: two small tasks
-[Task A](../Tasks/Task%20A%20-%20fit%20the%20context.md) (never overflow the model's window) and [Task B](../Tasks/Task%20B%20-%20parallel%20tool%20calls.md) (parallel tool calls). Do them first: both are small and independent.
+## Now: one small task
+[Task A](../Tasks/Task%20A%20-%20fit%20the%20context.md) (never overflow the model's window). Do it first: it's small and independent. [Task B](../Tasks/Task%20B%20-%20parallel%20tool%20calls.md) (parallel tool calls) is done ✅.
 
 ## Part 2: internet jobs
 

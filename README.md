@@ -34,26 +34,14 @@ Most agent frameworks are tuned for one model or provider, and switching models 
 
 ## Current architecture
 
-```text
-┌─────────────────────────────────────────────┐
-│                 Axol prototype              │
-│                                             │
-│   ┌───────────────────────────────────────┐ │
-│   │        Web UI / browser client        │ │
-│   │   React app + socket event contract   │ │
-│   └───────────────────┬───────────────────┘ │
-│                       │                     │
-│   ┌───────────────────▼───────────────────┐ │
-│   │   Prototype harness / runtime adapter │ │
-│   │ thinking/text stream, agent loop and  │ │
-│   │      tool + plugin orchestration      │ │
-│   └───────────────────┬───────────────────┘ │
-│                       │                     │
-│       ┌───────────────▼────────────────┐    │
-│       │  Local tools + MCP tools +     │    │
-│       │ model config / OpenAI client   │    │
-│       └────────────────────────────────┘    │
-└─────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+    subgraph axol["Axol prototype"]
+        ui["<b>Web UI / browser client</b><br/>React app + socket event contract"]
+        harness["<b>Prototype harness / runtime adapter</b><br/>thinking/text stream, agent loop,<br/>tool + plugin orchestration"]
+        tools["<b>Local tools + MCP tools</b><br/>model config / OpenAI client"]
+        ui --> harness --> tools
+    end
 ```
 
 - **Web UI** – React-based front end that listens for harness events and renders them as thinking, text, tool calls and approvals.

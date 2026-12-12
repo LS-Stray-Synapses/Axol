@@ -5,8 +5,49 @@ tags: [index, roadmap]
 ---
 # Roadmap
 
-What's done, what's next, and where each piece is written down. **Updated 2026-12-07.**
+What's done, what's next, and where each piece is written down. **Updated 2026-12-12.**
 Keep it current when something changes state.
+
+```mermaid
+flowchart TB
+    subgraph row1["Done · Nov 25"]
+        direction LR
+        s1["1 · Containers"] --> s2["2 · ./axol"] --> s3["3 · People<br/>and logins"]
+    end
+
+    subgraph row2["Done · Nov 26 – Dec 7"]
+        direction LR
+        s4["4 · Job sandboxes<br/>part 1"] --> s5["5 · Context<br/>meter"] --> s6["6 · Task B<br/>parallel tool calls"]
+    end
+
+    subgraph row3["Next"]
+        direction LR
+        s7["7 · Task A<br/>fit the context"] --> s8["8 · Job sandboxes<br/>part 2: internet jobs"] --> s9["9 · ./axol tune"]
+    end
+
+    subgraph row4["Then"]
+        direction LR
+        s10["10 · Job sandboxes<br/>part 3: undo,<br/>audit log"] --> s11["11 · Job sandboxes<br/>part 4: delegation,<br/>secrets, memory"] --> s12["12 · GPU server"]
+    end
+
+    subgraph row5["Later"]
+        direction LR
+        s13["13 · Watchdog<br/>and recovery"] --> s14["14 · Safe<br/>evolution"] --> s15["15 · Desktop app"] --> s16["16 · Windows<br/>and macOS"]
+    end
+
+    row1 --> row2 --> row3 --> row4 --> row5
+
+    classDef done stroke:#5cb85c,stroke-width:3px
+    classDef review stroke:#3d8be8,stroke-width:3px
+    classDef next stroke:#e8a33d,stroke-width:3px
+    classDef planned stroke-dasharray:5 5
+
+    class s1,s2,s3,s4,s5,s6 done
+    class s7,s8,s9 next
+    class s10,s11,s12,s13,s14,s15,s16 planned
+```
+*Read left to right, top to bottom. Green: done. Orange: next. Dashed: planned.*
+
 
 > [!important] The end goal
 > The agent works on your personal files, and **nothing leaves without your OK, nothing is lost for good**.
@@ -22,7 +63,6 @@ Keep it current when something changes state.
 | Piece | Ready? |
 |---|---|
 | [Task A: never overflow the model's window](Tasks/Task%20A%20-%20fit%20the%20context.md) | yes, after one decision (see "Open decisions") |
-| [Task B: parallel tool calls](Tasks/Task%20B%20-%20parallel%20tool%20calls.md) | done ✅, waiting for review ([review note](Reviews/2026-12-07%20Parallel%20tool%20calls.md)) |
 | Job sandboxes, part 2: internet jobs ([steps 1–4](Architecture/Sandboxes%20-%20next.md)) | needs a spec |
 | `./axol tune`: the best model settings for each machine (design §12) | needs a spec |
 
@@ -41,6 +81,7 @@ Keep it current when something changes state.
 | 8 | Windows and macOS (the last goal) | planned | design §12 |
 | — | Fitting every machine (`./axol tune`, a settings screen) | planned | design §12 |
 | — | Managing the context | the meter ✅, task A next | design §12 |
+| — | Parallel tool calls (Task B) | ✅ | [Task B](Tasks/Task%20B%20-%20parallel%20tool%20calls.md), [review](Reviews/2026-12-07%20Parallel%20tool%20calls.md) |
 
 "Design" is [the design doc](superpowers/specs/2026-11-23-containerization-security-design.md), the source of truth for every project.
 

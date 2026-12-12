@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 owner: Lenos
 author: Stefanos
 reviewer: Lenos
@@ -8,6 +8,7 @@ branch: task-b-parallel-tools
 tags: [review]
 ---
 # Review: parallel tool calls (Task B)
+> [!done] Reviewed by Lenos and merged into `main` (PR #2).
 
 **Author:** Stefanos. **Reviewer:** Lenos.
 Branch `task-b-parallel-tools`, based on `main` at `3d431a2` ("Updated gitignore"). `main` has moved on by one line in `deploy/axolctl.py` since; it merges cleanly.
@@ -38,9 +39,9 @@ New helpers:
 - `Agent.safe_call(call, tools)`: `json.loads` is now inside the `try`, and any `Exception` becomes `error: <kind>: <message>`. Cancellation is never caught.
 
 **Please check:**
-- [ ] The stopped text, `error: stopped before it finished`. It's used for Stop and for the 10-minute limit alike, because inside the loop the two look the same.
-- [ ] The cap of 8 is a constant, not a setting. It's enough for a batch of web fetches, and it can become a setting when there's a real need.
-- [ ] Local mode's `FileTools` are plain functions, so they still block the loop while they run (about 1 ms each). Moving them to `asyncio.to_thread` is left for later (a non-goal in the spec).
+- [x] The stopped text, `error: stopped before it finished`. It's used for Stop and for the 10-minute limit alike, because inside the loop the two look the same.
+- [x] The cap of 8 is a constant, not a setting. It's enough for a batch of web fetches, and it can become a setting when there's a real need.
+- [x] Local mode's `FileTools` are plain functions, so they still block the loop while they run (about 1 ms each). Moving them to `asyncio.to_thread` is left for later (a non-goal in the spec).
 
 ## 2. `run_turn` closes the turn before saving it
 
@@ -49,7 +50,7 @@ New helpers:
 `contextlib.aclosing(turn)` closes `run_agent` as soon as the block ends (normally, by Stop or by timeout), so its cleanup always runs first.
 
 **Please check:**
-- [ ] The reasoning. Making Stop land exactly on `t.send` in a test needs the whole server, so this is checked by reading, plus `test_cancelling_a_turn_marks_the_job_stopped` and the e2e tests.
+- [x] The reasoning. Making Stop land exactly on `t.send` in a test needs the whole server, so this is checked by reading, plus `test_cancelling_a_turn_marks_the_job_stopped` and the e2e tests.
 
 ## 3. Proof: the spec's "Done when"
 
@@ -76,7 +77,7 @@ How the tests were written: each new test was seen failing for its expected reas
 ## How to try it
 
 ```bash
-git fetch && git switch task-b-parallel-tools
+git switch main && git pull
 .venv/bin/pytest tests/test_agent_limits.py -q     # 13 pass
 ./axol rebuild
 ```

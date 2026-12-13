@@ -21,7 +21,10 @@ Each step gets a spec and a plan before it's built ([how a piece of work goes](.
 - **Prove it in the real containers** (a "Done when" list), and add its rows to the [Threat Model](Threat%20Model.md). *Why:* tests alone missed real problems in part 1 (the log driver, an unlogged refusal).
 
 ## Now: two small tasks
-[Task A](../Tasks/Task%20A%20-%20fit%20the%20context.md) (never overflow the model's window) and [Task B](../Tasks/Task%20B%20-%20parallel%20tool%20calls.md) (parallel tool calls). Do them first: both are small and independent.
+1. [Task C](../Tasks/Task%20C%20-%20tools%20that%20must%20run%20in%20order.md): tool calls that touch the same file run in order. It's a bug since task B, so do it first.
+2. [Task A](../Tasks/Task%20A%20-%20fit%20the%20context.md): never overflow the model's window.
+
+Both are small and independent. [Task B](../Tasks/Task%20B%20-%20parallel%20tool%20calls.md) (parallel tool calls) is done ✅.
 
 ## Part 2: internet jobs
 
@@ -97,6 +100,16 @@ Each step gets a spec and a plan before it's built ([how a piece of work goes](.
 **12. Your own folders**
 - **Do:** let a person give files jobs access to folders beyond `~/Axol-workspace` (for example `~/Documents`). Read-only by default; writable only once undo (step 5) exists.
 - **Why:** the end goal is working on your real files, not copies in a special folder.
+
+**13. Code mode: the model writes a script that calls the tools**
+- **Do:** a tool where the model writes a short script that calls the job's tools as functions (loops, filters, one result into the next). It runs **inside the job's own sandbox**, with a time limit, and only its output, size-limited, goes back to the model.
+- **Why:** the local model has an 8K window and every reply takes seconds. A script can read 30 files and hand back three lines, where 30 tool calls would flood the window. It also says in its own words which calls go in order and which together.
+- **Decided:** the script runs in a sandbox, never in the harness. Every tool it calls goes through the job's permission checks and counts toward its limits.
+- **Open (decide with Lenos):**
+  - the language (Python is already in the sandbox image);
+  - how the script reaches the tools: inside the box directly, or back through the harness, so that each call is logged and checked;
+  - whether the local model writes reliable scripts. Measure first.
+- **Needs:** undo and the audit log (steps 5 and 6), because a script can change many files fast.
 
 ## Later, in other projects
 - **A code profile:** package installs through the filter (Use Cases G5), and previews of a running app for its owner only (G8).

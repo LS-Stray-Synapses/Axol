@@ -1,6 +1,6 @@
 # Parallel tool calls
 
-**Status:** done, 2026-12-07; the proof is in the [review note](../../Reviews/2026-12-07%20Parallel%20tool%20calls.md). Task B in the [roadmap](../../Roadmap.md).
+**Status:** done 2026-12-07, reviewed and merged into `main` (PR #2); the proof is in the [review note](../../Reviews/2026-12-07%20Parallel%20tool%20calls.md). Task B in the [roadmap](../../Roadmap.md).
 
 When the model asks for several tools in one reply, they will run at the same time, without breaking what Axol promises today.
 

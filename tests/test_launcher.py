@@ -363,3 +363,38 @@ def test_a_sandbox_with_unread_output_still_frees_its_place(place):
         w2.close()
         await stop(server, first)
     run(body())
+
+
+# A sandbox that stops reading its input at once but keeps running: writing to it fails
+# with BrokenPipeError while the other direction is still waiting.
+DEAF = "import os, time; os.close(0); time.sleep(5)"
+
+
+class DeafSpawn(FakeSpawn):
+    async def __call__(self, args):
+        self.calls.append(args)
+        proc = await asyncio.create_subprocess_exec(
+            sys.executable, "-c", DEAF, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+        self.procs.append(proc)
+        return proc
+
+
+def test_a_broken_pipe_is_handled_not_left_behind(place):
+    """Every relay task is waited for and its error read, so asyncio never has to report
+    'Task exception was never retrieved' (seen now and then after the test suite)."""
+    import gc
+    unretrieved = []
+
+    async def body():
+        asyncio.get_running_loop().set_exception_handler(lambda loop, ctx: unretrieved.append(ctx["message"]))
+        server, reader, writer = await start(place, DeafSpawn())
+        writer.write(line({"job": JOB, "user": USER, "profile": "files"}))
+        assert json.loads(await reader.readline()) == {"ok": True}
+        writer.write(b"x" * 200_000)                 # into a box that no longer reads
+        await writer.drain()
+        assert await reader.read() == b""           # the launcher ends the job and hangs up
+        await stop(server, writer)
+
+    run(body())
+    gc.collect()        # a forgotten task reports only when it's freed, after the loop has closed
+    assert unretrieved == []

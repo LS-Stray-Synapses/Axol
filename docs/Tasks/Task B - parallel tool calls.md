@@ -5,7 +5,7 @@ tags: [task]
 ---
 # Task B: run a batch of tool calls in parallel
 
-> [!done] Done 2026-12-07, on branch `task-b-parallel-tools`, waiting for review.
+> [!done] Done 2026-12-07, reviewed and merged into `main` (PR #2).
 > [Spec](../superpowers/specs/2026-12-07-parallel-tool-calls-design.md), [plan](../superpowers/plans/2026-12-07-parallel-tool-calls.md), [review note with the proof](../Reviews/2026-12-07%20Parallel%20tool%20calls.md).
 
 **Why.** A model can ask for several tools in one reply, and the harness runs them **one after another** (`modules/agent.py`, the loop after "Execute requested tools"). That's fine for file reads (about 1 ms each), but slow for anything that waits: web fetches in part 2, long tools, other MCP servers.

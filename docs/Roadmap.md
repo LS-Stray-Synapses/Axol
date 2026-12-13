@@ -35,7 +35,12 @@ flowchart TB
         s13["13 · Watchdog<br/>and recovery"] --> s14["14 · Safe<br/>evolution"] --> s15["15 · Desktop app"] --> s16["16 · Windows<br/>and macOS"]
     end
 
-    row1 --> row2 --> row3 --> row4 --> row5
+    subgraph row6["Future work"]
+        direction LR
+        s17["17 · Task C<br/>tools in order"]
+    end
+
+    row1 --> row2 --> row3 --> row4 --> row5 --> row6
 
     classDef done stroke:#5cb85c,stroke-width:3px
     classDef review stroke:#3d8be8,stroke-width:3px
@@ -44,7 +49,7 @@ flowchart TB
 
     class s1,s2,s3,s4,s5,s6 done
     class s7,s8,s9 next
-    class s10,s11,s12,s13,s14,s15,s16 planned
+    class s10,s11,s12,s13,s14,s15,s16,s17 planned
 ```
 *Read left to right, top to bottom. Green: done. Orange: next. Dashed: planned.*
 
@@ -62,7 +67,7 @@ flowchart TB
 
 | Piece | Ready? |
 |---|---|
-| [Task C: tool calls that touch the same file run in order](Tasks/Task%20C%20-%20tools%20that%20must%20run%20in%20order.md) (a bug since task B: files can break in the sandbox) | yes, do it first |
+| [Task C: tool calls that touch the same file run in order](Tasks/Task%20C%20-%20tools%20that%20must%20run%20in%20order.md) (a bug since task B: files can break in the sandbox) | yes, but decide how to implement it first (one idea: code mode) |
 | [Task A: never overflow the model's window](Tasks/Task%20A%20-%20fit%20the%20context.md) | yes, after one decision (see "Open decisions") |
 | Job sandboxes, part 2: internet jobs ([steps 1–4](Architecture/Sandboxes%20-%20next.md)) | needs a spec |
 | `./axol tune`: the best model settings for each machine (design §12) | needs a spec |

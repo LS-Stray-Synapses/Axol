@@ -44,6 +44,8 @@ tags: [architecture, security]
 | 22 | **Private data leaks through the context** (a web job that carries your chat, files or memory) | Today no job has internet | Jobs with internet start with a fresh context: only their task, which you see (design §5.2, rule 8) → 3 |
 | 23 | **Your context sent to a cloud model** | Only local models today | Cloud models marked "leaves this machine", never with private files without your OK → 4 |
 | 24 | **Downloaded code abuses your connection** (scans, spam, illegal downloads) | No job has internet today | Experiment traffic through the filter, logged and limited → [Experiment mode](Experiment%20mode.md) |
+| 25 | **Tool calls in one reply race each other** (two writes to one file, write then read) | Nothing yet: since task B they all start together, and a mixed file was seen 84 times in 200 | [Task C](../Tasks/Task%20C%20-%20tools%20that%20must%20run%20in%20order.md): order kept, reads together, atomic writes |
+| 26 | **A model-written script (code mode) does damage** | No code mode yet | Runs in the job's sandbox, every inner call checked, undo and the audit log first → [what's next](Sandboxes%20-%20next.md), step 13 |
 
 ## Assumptions
 

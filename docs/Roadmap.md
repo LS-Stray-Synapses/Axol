@@ -62,6 +62,7 @@ flowchart TB
 
 | Piece | Ready? |
 |---|---|
+| [Task C: tool calls that touch the same file run in order](Tasks/Task%20C%20-%20tools%20that%20must%20run%20in%20order.md) (a bug since task B: files can break in the sandbox) | yes, do it first |
 | [Task A: never overflow the model's window](Tasks/Task%20A%20-%20fit%20the%20context.md) | yes, after one decision (see "Open decisions") |
 | Job sandboxes, part 2: internet jobs ([steps 1–4](Architecture/Sandboxes%20-%20next.md)) | needs a spec |
 | `./axol tune`: the best model settings for each machine (design §12) | needs a spec |
@@ -89,7 +90,7 @@ flowchart TB
 
 | Project | In short |
 |---|---|
-| 3. Job sandboxes | Internet jobs, undo, an audit log, sub-agents, secrets, experiment mode, your own folders. Step by step: [what's next](Architecture/Sandboxes%20-%20next.md) |
+| 3. Job sandboxes | Internet jobs, undo, an audit log, sub-agents, secrets, experiment mode, your own folders, code mode. Step by step: [what's next](Architecture/Sandboxes%20-%20next.md) |
 | 4. GPU server | Approved models, swapping, a fair queue, GPU leases for training |
 | 5. Watchdog and recovery | Stuck jobs caught, jobs resumed after a restart, pausing, backups |
 | 6. Safe evolution | Axol improves itself under tests and approval, with rollback |

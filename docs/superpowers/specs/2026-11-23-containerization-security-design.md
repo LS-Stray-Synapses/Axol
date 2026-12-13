@@ -329,6 +329,8 @@ What you have when it's done: `docker compose up` (later the app) starts Axol in
 **Added 2026-11-29:**
 - **Experiment mode** (§6), after the internet filter, disk quotas and the per-step log. It's Axol's first way to run code, before running code on a person's own files.
 - **Your own folders:** files jobs may use folders beyond the workspace (e.g. `~/Documents`), read-only until undo exists.
+- **Code mode** (Lenos, 2026-12-13): the model writes a short script that calls the job's tools as functions. It runs in the job's sandbox, and only its size-limited output returns to the model. It saves the 8K window and model round trips. Every inner call is checked and counted. Needs undo and the audit log first.
+- **Tool calls in order** (2026-12-13): in one reply, only neighbouring read-only calls run together; a call that changes something is a barrier, and files are written via a temporary file and a rename ([Task C](../../Tasks/Task%20C%20-%20tools%20that%20must%20run%20in%20order.md)).
 
 Step by step: [Job sandboxes: what's next](../../Architecture/Sandboxes%20-%20next.md).
 

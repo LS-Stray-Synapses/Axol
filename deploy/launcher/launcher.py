@@ -146,6 +146,7 @@ class Launcher:
         """One connection = one sandbox: check, answer, relay, tidy up."""
         req = proc = None
         has_place = False
+        pumps: list[asyncio.Task] = []
         try:
             try:
                 line = await reader.readline()
@@ -169,29 +170,37 @@ class Launcher:
             print(f"[launcher] started job {req.job} for user {req.user} ({req.profile})", flush=True)
             await answer(writer, {"ok": True})
 
-            to_box = asyncio.create_task(pump(reader, proc.stdin))
-            from_box = asyncio.create_task(pump(proc.stdout, writer))
-            done, pending = await asyncio.wait(
-                {to_box, from_box}, timeout=profile["seconds"], return_when=asyncio.FIRST_COMPLETED)
+            pumps = [asyncio.create_task(pump(reader, proc.stdin)),     # harness → sandbox
+                     asyncio.create_task(pump(proc.stdout, writer))]    # sandbox → harness
+            done, pending = await asyncio.wait(pumps, timeout=profile["seconds"],
+                                               return_when=asyncio.FIRST_COMPLETED)
             if not done:
                 print(f"[launcher] job {req.job} reached its time limit", flush=True)
             for task in pending:
                 task.cancel()
         finally:
-            if proc is not None:
-                await self.run(["rm", "-f", f"axol-job-{req.job}"])
-                if proc.returncode is None:
-                    proc.kill()
-                try:
-                    # communicate(), not wait(): wait() only returns once the output pipe is
-                    # empty, and nobody reads it any more, so it could wait forever.
-                    await asyncio.wait_for(proc.communicate(), timeout=10)
-                except (TimeoutError, OSError, ValueError):
-                    pass
-                print(f"[launcher] stopped job {req.job}", flush=True)
-            if has_place:
-                self.give_back_place(req.user)
-            writer.close()
+            try:
+                if proc is not None:
+                    await self.run(["rm", "-f", f"axol-job-{req.job}"])
+                    if proc.returncode is None:
+                        proc.kill()
+                    try:
+                        # communicate(), not wait(): wait() only returns once the output pipe is
+                        # empty, and nobody reads it any more, so it could wait forever.
+                        await asyncio.wait_for(proc.communicate(), timeout=10)
+                    except (TimeoutError, OSError, ValueError):
+                        pass
+                    print(f"[launcher] stopped job {req.job}", flush=True)
+                if has_place:
+                    self.give_back_place(req.user)
+            finally:
+                # Even if this clean-up was cut short (the launcher stopping): wait for both
+                # directions and read how each ended. A broken pipe is a normal way for a job
+                # to end; left unread, asyncio would report it long after, as an error.
+                for task in pumps:
+                    task.cancel()  # nothing for one that finished
+                await asyncio.gather(*pumps, return_exceptions=True)
+                writer.close()
 
 
 async def serve(socket_path: Path, launcher: Launcher) -> asyncio.Server:

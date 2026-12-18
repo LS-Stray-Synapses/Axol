@@ -1,6 +1,6 @@
 # Job sandboxes, part 2: internet jobs
 
-**Status:** proposed, 2026-12-18. Part 2 of project 3 in the [roadmap](../../Roadmap.md). Part 1: [the sandbox and the launcher](2026-11-26-job-sandboxes-part1-design.md). The steps this covers are [Sandboxes: what's next](../../Architecture/Sandboxes%20-%20next.md), "Part 2".
+**Status:** proposed, 2026-12-18. Part 2 of project 3 in the [roadmap](../../Roadmap.md). Part 1: [the sandbox and the launcher](2026-11-26-job-sandboxes-part1-design.md). The steps this covers are [Sandboxes: what's next](../../Architecture/Sandboxes%20-%20next.md), "Part 2". Section 1 (the clock leaves the harness) is in `cebd48c` on `task-internet-jobs`. The filter, the research tool, and the Send gate are not built. The clock still has to be proved in the containers on the Ubuntu PC.
 
 The agent can read the public web. A page cannot reach the person's files, the LAN, the VPN, or Axol. The harness runs no tool code.
 
@@ -64,7 +64,7 @@ So part 2 has four pieces, in this order:
 
 **Where `time` is installed:**
 
-1. **A second image, `localhost/axol-time`** *(recommended; Lenos confirms)*. Only the pinned time server. The files image stays the file tools.
+1. **A second image, `localhost/axol-time`** *(built in `cebd48c`; Lenos can still object)*. Only the pinned time server. The files image stays the file tools.
 2. *The files image, with another command per profile.* One build, and the files sandbox would contain a server it never runs. The profile would carry a command. The request must not grow one.
 
 **How the model learns tool names before a sandbox exists:**
@@ -131,9 +131,9 @@ flowchart LR
 | pids | `32` | the same |
 | seconds | `600` | the sandbox lives for the whole turn, same as `files` |
 
-`deploy/time/Containerfile` builds that image from the same pinned `python:3.14-slim` digest as the other images, user 10001, entrypoint `mcp-server-time`. `deploy/time/tools.json` is the schemas the model sees. No name in it is a file tool or `save_memory`.
+`deploy/time/Containerfile` builds that image from the same pinned `python:3.14-slim` digest as the other images, user 10001. The entrypoint is `mcp-server-time --local-timezone UTC`, and the image sets `TZ=UTC`. The server otherwise writes the machine's zone into its tool descriptions (on the development Mac that was `Asia/Nicosia`). `deploy/time/tools.json` is the schemas the model sees, copied from `list_tools` with that flag. The names are `get_current_time`, `convert_time`, and `get_time_ago`. None of them is a file tool or `save_memory`.
 
-The job holds one `SandboxFiles` for `files` and one for `time`. Each opens on first use, once, behind its lock. The harness no longer calls `connect_mcp`. `deploy/harness/mcp_server.json` is deleted, and `mcp-server-time` leaves the harness image. The repo-root `mcp_server.json` is removed once `fetch` lives in the internet image.
+The job holds one `SandboxFiles` for `files` and, when that object is a sandbox, a second field for `time`. `JobTools` creates the second one from the same socket, job, and user. Each opens on first use, once, behind its lock. `AXOL_JOBS=local` has the file tools and memory, and no clock. The harness no longer calls `connect_mcp`. `deploy/harness/mcp_server.json` and `modules/mcp_tools.py` are deleted, `AXOL_MCP_CONFIG` is no longer read, and `mcp-server-time` leaves the harness image. The repo-root `mcp_server.json` is removed once `fetch` lives in the internet image.
 
 A call that cannot open the sandbox returns `error: the sandbox couldn't start: <reason>`. The launcher log already names the profile.
 
@@ -185,7 +185,7 @@ The model sees one tool, `research`. The sandbox runs the pinned fetch server. T
 
 ### 4. The Send gate
 
-`check_job` refuses a tool set that contains a web tool and a private tool. The web tool is `research`. Private tools are the four file tools and `save_memory`. `get_current_time` is neither. The refusal is `ValueError` (`a job can't have both web and private tools`) before the job starts.
+`check_job` refuses a tool set that contains a web tool and a private tool. The web tool is `research`. Private tools are the four file tools and `save_memory`. The clock tools (`get_current_time`, `convert_time`, `get_time_ago`) are neither: a files turn may still ask the time. The refusal is `ValueError` (`a job can't have both web and private tools`) before the job starts.
 
 One handoff per mixed request:
 
@@ -223,7 +223,7 @@ Neither job receives the conversation so far. The files job does not receive the
 3. A file-only turn starts no time sandbox. A time-only turn starts no files sandbox. `list_tools` inside the time image matches `deploy/time/tools.json`.
 4. From inside an internet sandbox, the filter table below holds. Each row is also an offline test where a fake resolver can stand in. The rows go into the Threat Model: threat 1 changes, and SSRF gets its own row.
 5. Asking what is on `https://example.com/` returns its words, labelled. An image is `error: … isn't text (…)`. `https://127.0.0.1/` is `error: …`. The internet sandbox has no workspace mount.
-6. `check_job` refuses `research` together with a file tool or `save_memory`, and allows files plus `get_current_time`. Send before research finishes, Send twice, and Send after Cancel raise `HandoffError`. The files job receives the text passed to `send`, and not the page, and it has no `save_memory`.
+6. `check_job` refuses `research` together with a file tool or `save_memory`, and allows files plus any clock tool. Send before research finishes, Send twice, and Send after Cancel raise `HandoffError`. The files job receives the text passed to `send`, and not the page, and it has no `save_memory`.
 7. In the UI, a mixed request shows the card. Send writes the edited text. Cancel writes nothing. The job records are two rows, profiles `internet` and `files`, and neither tool list has both kinds.
 8. The existing Python, UI and end-to-end tests still pass.
 
@@ -246,8 +246,7 @@ Neither job receives the conversation so far. The files job does not receive the
 
 ## Open questions (Lenos)
 
-- The second image for `time`, or the files image with another command?
-- The proxy, or one of the other two walls in the table?
+- The proxy, or one of the other two walls in the table? The second image for `time` was built in `cebd48c` (`localhost/axol-time`). Lenos can still object; the files image with another command was the other option.
 - Plain HTTP (port 80) at all, or HTTPS only? Until that's decided, a non-`CONNECT` request gets `405`.
 - One proxy for everyone, or one per job?
 - Limits per job: how many requests, how many bytes?
@@ -255,8 +254,7 @@ Neither job receives the conversation so far. The files job does not receive the
 
 ## Left to the builder
 
-- Whether the job's sandboxes are fields on `JobTools` or a small router beside it, as long as each tool name maps to one profile and a sandbox opens only on first use.
-- The exact JSON copied from `list_tools` into the two tools files.
+- The exact JSON copied from `list_tools` into the internet tools file. The time file is already copied.
 - The pinned version of `mcp-server-fetch`, and how its result fields map onto `research_reply`.
 - The wording of the two system prompts and of the heading above the sent text.
 - The shape of the model's split reply, as long as a missing half starts no job and returns `error: …`.

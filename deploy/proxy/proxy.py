@@ -1,7 +1,10 @@
 import ipaddress
 from dataclasses import dataclass
 from urllib.parse import urlparse, urljoin
+import asyncio
 
+MAX_HEAD = 8192
+CHUNK = 65536
 
 _LAN4 = (
     ipaddress.ip_network("10.0.0.0/8"),
@@ -94,3 +97,108 @@ def fetch_following(url, fetch, resolve, max_hops=5):
             raise Refused("too many redirects")
         url = urljoin(url, location)
     raise Refused("too many redirects")
+
+
+class BadRequest(ValueError):
+    """The head is not a request we can read. Answer 400."""
+
+
+class NotAllowed(ValueError):
+    """A real request, but not CONNECT. Answer 405."""
+
+
+async def read_head(reader: asyncio.StreamReader, limit: int = MAX_HEAD) -> bytes | None:
+    head = b""
+    while not head.endswith(b"\r\n\r\n"):
+        try:
+            line = await reader.readline()
+        except ValueError:
+            return None
+        if not line:
+            return None
+        head += line
+        if len(head) > limit:
+            return None
+    return head
+
+
+async def reply(writer: asyncio.StreamWriter, status: str) -> None:
+    writer.write(f"HTTP/1.1 {status}\r\n\r\n".encode())
+    await writer.drain()
+
+
+def parse_connect(head: bytes) -> tuple[str, int]:
+    try:
+        line = head.split(b"\r\n", 1)[0].decode("ascii")
+    except UnicodeDecodeError:
+        raise BadRequest("not ASCII")
+    parts = line.split(" ")
+    if len(parts) != 3 or not parts[2].startswith("HTTP/1."):
+        raise BadRequest("not a request line")
+    method, target, _version = parts
+    if method != "CONNECT":
+        raise NotAllowed(method)
+    host, colon, port = target.rpartition(":")
+    if host.startswith("[") and host.endswith("]"):
+        host = host[1:-1]
+    if not colon or not host or not port.isdigit():
+        raise BadRequest("the target must be host:port")
+    number = int(port)
+    if not 1 <= number <= 65535:
+        raise BadRequest(f"no such port: {number}")
+    return host, number
+
+
+async def _pump(src: asyncio.StreamReader, dst: asyncio.StreamWriter) -> None:
+    try:
+        while chunk := await src.read(CHUNK):
+            dst.write(chunk)
+            await dst.drain()
+    finally:
+        dst.close()
+
+
+async def tunnel(client_reader, client_writer, target_reader, target_writer) -> None:
+    copies = [
+        asyncio.create_task(_pump(client_reader, target_writer)),
+        asyncio.create_task(_pump(target_reader, client_writer)),
+    ]
+    try:
+        await asyncio.wait(copies, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for copy in copies:
+            copy.cancel()
+        await asyncio.gather(*copies, return_exceptions=True)
+        client_writer.close()
+        target_writer.close()
+
+
+async def handle(reader, writer, check, connect, head_seconds: float = 10) -> None:
+    try:
+        try:
+            async with asyncio.timeout(head_seconds):
+                head = await read_head(reader)
+        except TimeoutError:
+            return
+        if head is None:
+            return await reply(writer, "400 Bad Request")
+        try:
+            host, port = parse_connect(head)
+        except NotAllowed:
+            return await reply(writer, "405 Method Not Allowed")
+        except BadRequest:
+            return await reply(writer, "400 Bad Request")
+        try:
+            ip, connect_port = check(host, port)
+        except Refused:
+            return await reply(writer, "403 Forbidden")
+        try:
+            target_reader, target_writer = await connect(ip, connect_port)
+        except OSError:
+            return await reply(writer, "502 Bad Gateway")
+        await reply(writer, "200 Connection Established")
+        await tunnel(reader, writer, target_reader, target_writer)
+    except ConnectionError:
+        pass
+    finally:
+        writer.close()

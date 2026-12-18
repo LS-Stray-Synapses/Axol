@@ -92,7 +92,31 @@ services:
     mem_limit: 1g
     cpus: 2
     pids_limit: 128
+    
+  axol-proxy:
+    image: localhost/axol-proxy:latest
+    build:
+      context: .
+      dockerfile: deploy/proxy/Containerfile
+    networks: [axol-egress, axol-outside]
+    read_only: true
+    tmpfs: [/tmp:size=64m]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    mem_limit: 256m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; s=socket.create_connection(('127.0.0.1',3128),2); s.close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
 
 networks:
   axol-internal:
     internal: true                             # no route to the internet or your LAN
+  axol-egress:
+    external: true                             # ./axol start already created this, --internal
+    name: axol-egress
+  axol-outside:

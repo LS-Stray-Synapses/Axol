@@ -2,6 +2,7 @@ import ipaddress
 from dataclasses import dataclass
 from urllib.parse import urlparse, urljoin
 import asyncio
+import socket
 
 MAX_HEAD = 8192
 CHUNK = 65536
@@ -202,3 +203,48 @@ async def handle(reader, writer, check, connect, head_seconds: float = 10) -> No
         pass
     finally:
         writer.close()
+
+
+def _addresses(host: str) -> list[str]:
+    try:
+        ipaddress.ip_address(host)
+        return [host]
+    except ValueError:
+        found = []
+        for info in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM):
+            ip = info[4][0]
+            if ip not in found:
+                found.append(ip)
+        return found
+
+
+def live_check(host: str, port: int):
+    if port not in (80, 443):
+        print(f"job=- host={host} port={port} refused port", flush=True)
+        raise Refused("port")
+    try:
+        addresses = _addresses(host)
+    except OSError:
+        print(f"job=- host={host} port={port} refused no address", flush=True)
+        raise Refused("no address") from None
+    if not addresses:
+        raise Refused("no address")
+    for address in addresses:
+        if reason := why_blocked(address):
+            print(f"job=- host={host} port={port} refused {reason}", flush=True)
+            raise Refused(reason)
+    print(f"job=- host={host} port={port} allowed", flush=True)
+    return addresses[0], port
+
+
+async def _main() -> None:
+    async def on_client(reader, writer):
+        await handle(reader, writer, live_check, asyncio.open_connection)
+
+    server = await asyncio.start_server(on_client, "0.0.0.0", 3128)
+    async with server:
+        await server.serve_forever()
+
+
+if __name__ == "__main__":
+    asyncio.run(_main())

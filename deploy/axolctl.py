@@ -413,6 +413,24 @@ def detected_arch() -> str | None:
         return None
 
 
+def egress_network_args() -> list[str]:
+    """podman arguments for the sandbox network. --internal means no route out."""
+    return ["network", "create", "--internal", "axol-egress"]
+
+
+def proxy_networks() -> list[str]:
+    """Networks the proxy joins: the sandbox side, then one network with a route out.
+    Never axol-internal, where the harness and the model live."""
+    return ["axol-egress", "axol-outside"]
+
+
+def ensure_egress_network() -> int:
+    """Create axol-egress if it is missing. Repeat starts leave the existing network alone."""
+    if run(["podman", "network", "exists", "axol-egress"]).returncode == 0:
+        return 0
+    return run(["podman", *egress_network_args()]).returncode
+
+
 def cmd_setup(args) -> int:
     current = read_env(ENV_FILE)
     defaults = {name: default for name, _, default in SETTINGS}
@@ -572,6 +590,9 @@ def cmd_start(args) -> int:
                       for i in ("axol-llama", "axol-harness"))
     if not have_images:
         print("Building the images first (the first time: ~5.6 GB download, a few minutes)…")
+    if ensure_egress_network() != 0:
+        print("Could not create the axol-egress network.")
+        return 1
     rc = compose(*up_args(have_images, args.build))
     if rc != 0:
         return rc

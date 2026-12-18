@@ -8,6 +8,7 @@
 !requirements.txt
 !deploy/harness/mcp_server.json
 !deploy/time/tools.json
+!deploy/proxy/proxy.py
 
 # The sandbox image (deploy/sandbox/Containerfile)
 !deploy/sandbox/

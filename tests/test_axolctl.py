@@ -242,6 +242,17 @@ def test_compose_gives_the_harness_the_socket_and_sandbox_mode():
     assert re.search(r"\$\{XDG_RUNTIME_DIR:\?[^}]+\}/axol:/run/axol:ro", harness)
 
 
+def test_the_egress_network_has_no_route_out():
+    assert axolctl.egress_network_args() == ["network", "create", "--internal", "axol-egress"]
+
+
+def test_the_proxy_is_not_on_axols_network():
+    networks = axolctl.proxy_networks()
+    assert "axol-egress" in networks
+    assert "axol-internal" not in networks
+    assert any(name != "axol-egress" for name in networks)
+    
+
 def test_axol_and_the_launcher_agree_on_the_socket(monkeypatch):
     monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1234")
 

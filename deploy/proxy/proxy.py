@@ -1,4 +1,7 @@
 import ipaddress
+from dataclasses import dataclass
+from urllib.parse import urlparse, urljoin
+
 
 _LAN4 = (
     ipaddress.ip_network("10.0.0.0/8"),
@@ -41,3 +44,53 @@ def why_blocked(address: str) -> str | None:
     if not ip.is_global:
         return "not public"
     return None
+
+
+@dataclass(frozen=True)
+class Target:
+    host: str
+    ip: str
+    port: int
+
+
+class Refused(ValueError):
+    """The URL is not one an internet job may open. The text is the reason."""
+
+
+def check_url(url: str, resolve) -> Target:
+    """Pin url to one checked address, or raise Refused."""
+    parts = urlparse(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise Refused("not a url")
+    port = parts.port if parts.port is not None else (443 if parts.scheme == "https" else 80)
+    if port not in (80, 443):
+        raise Refused("port")
+    host = parts.hostname
+    try:
+        ipaddress.ip_address(host)
+        addresses = [host]
+    except ValueError:
+        try:
+            addresses = list(resolve(host))
+        except OSError:
+            raise Refused("no address") from None
+    if not addresses:
+        raise Refused("no address")
+    for address in addresses:
+        if reason := why_blocked(address):
+            raise Refused(reason)
+    return Target(host, addresses[0], port)
+_REDIRECTS = {301, 302, 303, 307, 308}
+
+
+def fetch_following(url, fetch, resolve, max_hops=5):
+    """Check every hop, then fetch it. A redirect is checked again before the next fetch."""
+    for hop in range(max_hops + 1):
+        target = check_url(url, resolve)
+        status, location, body = fetch(target, url)
+        if status not in _REDIRECTS:
+            return url, status, body
+        if hop == max_hops:
+            raise Refused("too many redirects")
+        url = urljoin(url, location)
+    raise Refused("too many redirects")

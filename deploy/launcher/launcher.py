@@ -77,6 +77,8 @@ def podman_args(profile: dict, req: Request, folder: Path | None) -> list[str]:
     ]
     if profile["workspace"] is not None:
         args += ["-v", f"{folder}:/workspace:{profile['workspace']}"]
+    for key, value in profile.get("env", {}).items():
+        args += ["--env", f"{key}={value}"]
     args.append(profile["image"])
     return args
 

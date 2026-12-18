@@ -21,7 +21,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from modules import LocalTools, MCPTools, ModelConfig, Agent
+from modules import LocalTools, ModelConfig, Agent
 from modules.sessions import SessionStore
 import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -42,7 +42,6 @@ SETTINGS = load_settings()
 ROOT = Path(__file__).parent
 WORKSPACE = SETTINGS.workspace_dir
 MEMORY_FILE = SETTINGS.data_dir / "memory.md"  # before accounts; moved to the first admin (userspace.py)
-MCP_CONFIG = SETTINGS.mcp_config
 PLUGINS_DIR = ROOT / "plugins"
 DIST_DIR = ROOT / "web" / "dist"
 
@@ -110,7 +109,6 @@ def build_agent() -> Agent:
     nobody = SETTINGS.data_dir / "users" / "_none"
     return Agent(
         local_tools=LocalTools(workspace=nobody, memory_file=nobody / "memory.md"),
-        mcp_tools=MCPTools(config_path=MCP_CONFIG),
         models=MODELS,
         model_name=LLAMA_MODEL,
         messages=[],
@@ -152,8 +150,6 @@ async def lifespan(app: FastAPI):
     try:
         app.state.agent = build_agent()
         app.state.local_tools = app.state.agent.local_tools
-        app.state.mcp_tools = app.state.agent.mcp_tools
-        await app.state.mcp_tools.connect_mcp(app.state.exit_stack)
         token = ACCOUNTS.setup_token()  # None once anyone has an account
         if token:
             print(f"  [accounts] no accounts yet. Create the first admin (link works once, for 24 h):")

@@ -19,7 +19,6 @@ class Settings:
     ollama_url: str | None
     data_dir: Path
     workspace_dir: Path
-    mcp_config: Path
     allowed_origins: tuple[str, ...]
     public_url: str
     scenarios: bool
@@ -35,7 +34,6 @@ def load_settings() -> Settings:
         ollama_url=ollama or None,
         data_dir=Path(os.environ.get("AXOL_DATA_DIR", REPO_ROOT)),
         workspace_dir=Path(os.environ.get("AXOL_WORKSPACE_DIR", REPO_ROOT / "workspace")),
-        mcp_config=Path(os.environ.get("AXOL_MCP_CONFIG", REPO_ROOT / "mcp_server.json")),
         allowed_origins=_origins(os.environ.get("AXOL_ALLOWED_ORIGINS")),
         # Where people open the UI: the setup link printed at first start points here.
         public_url=os.environ.get("AXOL_PUBLIC_URL", "http://localhost:5173").rstrip("/"),

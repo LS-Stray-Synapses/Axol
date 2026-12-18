@@ -25,6 +25,8 @@ from .memory_tools import MemoryTools
 # broken or hostile sandbox can't fill the shared harness's memory (1 GB for everyone).
 MAX_MESSAGE = 1024 * 1024
 START_SECONDS = 30
+TIME_TOOLS = json.loads(
+    (Path(__file__).resolve().parent.parent / "deploy" / "time" / "tools.json").read_text(encoding="utf-8"))
 
 
 class LauncherError(RuntimeError):
@@ -197,14 +199,24 @@ class JobTools:
         self.memory = memory
         self.files = files
         self.tool_calls = 0
+        self.time = None
+        if isinstance(files, SandboxFiles):
+            self.time = SandboxFiles(files.socket_path, files.job, files.user, profile="time")
 
     def tool_schemas(self) -> list[dict]:
-        return [*FILE_TOOL_SCHEMAS, *self.memory.schemas()]
+        schemas = [*FILE_TOOL_SCHEMAS, *self.memory.schemas()]
+        if self.time is not None:
+            schemas += TIME_TOOLS
+        return schemas
 
     def tool_registry(self) -> dict:
         registry = {s["function"]["name"]: self._file_tool(s["function"]["name"]) for s in FILE_TOOL_SCHEMAS}
         for name, tool in self.memory.registry().items():
             registry[name] = self._counted(tool)
+        if self.time is not None:
+            for schema in TIME_TOOLS:
+                name = schema["function"]["name"]
+                registry[name] = self._time_tool(name)
         return registry
 
     def _counted(self, tool):
@@ -221,6 +233,14 @@ class JobTools:
             return self.files.registry()[name](**args)
         return call
 
+    def _time_tool(self, name):
+        async def call(**args):
+            self.tool_calls += 1
+            return await self.time.call(name, args)
+        return call
+
     async def aclose(self) -> None:
         if isinstance(self.files, SandboxFiles):
             await self.files.aclose()
+        if self.time is not None:
+            await self.time.aclose()

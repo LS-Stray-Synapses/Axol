@@ -21,9 +21,8 @@ def card_args(arguments: str) -> dict:
 
 
 class Agent():
-    def __init__(self, local_tools, mcp_tools, model_name: str, models: dict, messages: list[dict] | None = None):
+    def __init__(self, local_tools, model_name: str, models: dict, messages: list[dict] | None = None):
         self.local_tools = local_tools
-        self.mcp_tools = mcp_tools
         self.model_name = model_name
         self.models = models
         self.messages = messages if messages is not None else []
@@ -33,7 +32,7 @@ class Agent():
     # modules/userspace.py). The shared self.local_tools is only the fallback.
 
     def all_tool_schemas(self, tools=None) -> list[dict]:
-        return (tools or self.local_tools).tool_schemas() + self.mcp_tools.schemas()
+        return (tools or self.local_tools).tool_schemas()
 
     async def call_tool(self, name: str, args: dict, tools=None) -> str:
         local_registry = (tools or self.local_tools).tool_registry()
@@ -44,9 +43,6 @@ class Agent():
                 result = await result
                 
             return str(result)
-        if name in self.mcp_tools.sessions:
-            result = await  self.mcp_tools.sessions[name].call_tool(name, args)
-            return "\n".join(c.text for c in result.content if hasattr(c, "text"))
         return f"error: unknown tool {name}"
 
     async def safe_call(self, call: dict, tools=None) -> tuple[str, bool]:

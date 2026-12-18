@@ -54,13 +54,6 @@ class Tools:
         return {"list_files": lambda **_: "notes.md"}
 
 
-class NoMCP:
-    sessions = {}
-
-    def schemas(self):
-        return []
-
-
 def run_turn(monkeypatch, script, window=8192):
     ScriptedClient.script, ScriptedClient.requests = list(script), []
     monkeypatch.setattr(agent_module, "AsyncOpenAI", ScriptedClient)
@@ -68,8 +61,8 @@ def run_turn(monkeypatch, script, window=8192):
     async def fake_window(host):
         return window
     monkeypatch.setattr(agent_module, "fetch_context_window", fake_window)
-    agent = Agent(Tools(), NoMCP(), "m", {"m": ModelConfig(host="http://llama:8080/v1", model="m")})
-
+    agent = Agent(Tools(), "m", {"m": ModelConfig(host="http://llama:8080/v1", model="m")})
+    
     async def collect():
         return [e async for e in agent.run_agent("go", [{"role": "system", "content": "s"}], tools=Tools())]
     return asyncio.run(collect())

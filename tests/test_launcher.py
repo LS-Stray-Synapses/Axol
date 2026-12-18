@@ -449,3 +449,28 @@ def test_a_broken_pipe_is_handled_not_left_behind(place):
     run(body())
     gc.collect()        # a forgotten task reports only when it's freed, after the loop has closed
     assert unretrieved == []
+
+
+def test_env_comes_from_the_profile(tmp_path):
+    profile = dict(FILES, env={"HTTPS_PROXY": "http://axol-proxy:3128"})
+    args = podman_args(profile, REQ, tmp_path / USER)
+    assert args.count("--env") == 1
+    assert "HTTPS_PROXY=http://axol-proxy:3128" in args
+    assert args[-1] == FILES["image"]
+
+
+def test_a_profile_without_env_gains_no_env_flag(tmp_path):
+    args = podman_args(FILES, REQ, tmp_path / USER)
+    assert "--env" not in args
+
+
+def test_the_internet_profile_has_no_workspace_and_uses_the_proxy():
+    profiles = load_profiles(Path(__file__).parent.parent / "deploy" / "launcher" / "profiles.json")
+    internet = profiles["internet"]
+    assert internet["workspace"] is None
+    assert internet["network"] == "axol-egress"
+    assert internet["image"] == "localhost/axol-internet:latest"
+    assert internet["env"] == {
+        "HTTPS_PROXY": "http://axol-proxy:3128",
+        "HTTP_PROXY": "http://axol-proxy:3128",
+    }

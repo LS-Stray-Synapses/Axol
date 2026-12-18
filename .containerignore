@@ -7,7 +7,7 @@
 !plugins
 !requirements.txt
 !deploy/harness/mcp_server.json
-!deploy/time/tools.json.
+!deploy/time/tools.json
 
 # The sandbox image (deploy/sandbox/Containerfile)
 !deploy/sandbox/

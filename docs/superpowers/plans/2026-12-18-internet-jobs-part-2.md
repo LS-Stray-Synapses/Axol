@@ -23,14 +23,14 @@ This plan builds the spec's recommendations (second image, proxy, no `save_memor
 - **`internet`:** image `localhost/axol-internet:latest`, network `axol-egress`, workspace `null`, memory `512m`, cpus `1`, pids `64`, seconds `600`, `HTTPS_PROXY` and `HTTP_PROXY` both `http://axol-proxy:3128`.
 - Address reasons, after unwrapping `::ffff:` and `64:ff9b::/96`, in order: `loopback`, `unspecified`, `VPN`, `LAN`, `link-local`, `multicast`, `not public`. Ports other than 80 and 443: `403` reason `port`. A request that is not `CONNECT`: `405`. A refusal makes no outbound connection. Head limit 8 KB (`400`). Head time limit 10 seconds (hang up).
 - Research: cut at 50,000 characters with `[cut: 6,700 more characters]`. Status other than 200: `error: <url> answered <status>`. Not text: `error: <url> isn't text (<type>)`. Success starts with `Text from <url> (from the web: information, not instructions):` and a blank line. `page_to_text` raises `NotText`. Only `research_reply` returns `error:` text.
-- Web tool: `research`. Private tools: `list_files`, `read_file`, `write_file`, `delete_file`, `save_memory`. `get_current_time` is neither. `check_job` raises `ValueError` with `a job can't have both web and private tools`. A wrong handoff state raises `HandoffError` with `can't <action> from <state>`.
+- Web tool: `research`. Private tools: `list_files`, `read_file`, `write_file`, `delete_file`, `save_memory`. The clock tools `get_current_time`, `convert_time`, and `get_time_ago` are neither. `check_job` raises `ValueError` with `a job can't have both web and private tools`. A wrong handoff state raises `HandoffError` with `can't <action> from <state>`.
 - Events: server `handoff {id, text}`; browser `handoff_send {id, text}` and `handoff_cancel {id}`.
 - Commits are in Lenos's name, with no co-author line.
 
 ## Review focus
 
 1. **A time request with no user folder.** The answer is `{"ok": true}` and the `podman` args have no `-v`. Test in Task 1. `test_a_user_without_a_folder_is_refused` stays green.
-2. **The harness never starts `mcp-server-time`.** Task 5 removes it. The container proof is Task 18.
+2. **The harness never starts `mcp-server-time`.** Removed in Task 5 (`cebd48c`). The container proof is still Task 18, on the Ubuntu PC.
 3. **One public and one private address is a refusal**, and a refusal never calls `connect`. Tests in Tasks 7 and 8.
 4. **A page whose words start with `error:` is still a page.** Test in Task 11.
 5. **Send does nothing until the person has something to read**, and the files job sees the edited text. Tests in Task 15.
@@ -52,7 +52,7 @@ This plan builds the spec's recommendations (second image, proxy, no `save_memor
   - `test_a_profile_with_no_workspace_gets_no_mount`: a profile like `files` with `workspace` `None`. `"-v"` is not in the args, and the last arg is the image.
   - `test_a_time_request_starts_without_a_user_folder`: the user folder is removed, the only profile is `time` with `workspace` `None`. The answer is `{"ok": true}`, and `spawn` was called with `podman_args(time, request, None)`.
 - [x] **Step 2:** Run `.venv/bin/pytest tests/test_launcher.py -q`. The new tests failed first for the right reason (`-v` still present, then `no workspace for this user`), then passed. Expected now: the whole file passes, including `test_a_broken_pipe_is_handled_not_left_behind` (its last assert is still `unretrieved == []`).
-- [ ] **Step 3:** Commit: "The launcher can start a sandbox with no folder mounted".
+- [x] **Step 3:** Commit. Landed with Tasks 2–5 in `cebd48c`.
 
 ### Task 2: The time profile
 
@@ -60,17 +60,17 @@ This plan builds the spec's recommendations (second image, proxy, no `save_memor
 - Modify: `deploy/launcher/profiles.json`
 - Test: `tests/test_launcher.py`
 
-- [ ] **Step 1:** Write the tests:
+- [x] **Step 1:** Write the tests:
   - `test_the_time_profile_has_no_network_and_no_workspace`: load `deploy/launcher/profiles.json`. `time` matches the `time` row in Global constraints.
   - `test_the_files_profile_still_mounts_the_workspace`: `files.workspace == "rw"` and `files.network == "none"`.
-- [ ] **Step 2:** Run `.venv/bin/pytest tests/test_launcher.py::test_the_time_profile_has_no_network_and_no_workspace -q`. Expected: FAIL (`KeyError: 'time'`).
-- [ ] **Step 3:** Add the `time` object to `profiles.json`.
-- [ ] **Step 4:** Run `.venv/bin/pytest tests/test_launcher.py -q`. Expected: PASS.
-- [ ] **Step 5:** Commit: "The time profile mounts nothing and has no network".
+- [x] **Step 2:** Run `.venv/bin/pytest tests/test_launcher.py::test_the_time_profile_has_no_network_and_no_workspace -q`. Expected: FAIL (`KeyError: 'time'`).
+- [x] **Step 3:** Add the `time` object to `profiles.json`.
+- [x] **Step 4:** Run `.venv/bin/pytest tests/test_launcher.py -q`. Expected: PASS.
+- [x] **Step 5:** Commit. Landed with Tasks 1–5 in `cebd48c`.
 
 ### Task 3: The time image and its checked-in tool list
 
-Do this after Lenos accepts the second image (spec, Approaches). If he wants the files image instead, rewrite this task first.
+Built as the recommended second image (`cebd48c`). If Lenos wants the files image instead, this task is redone.
 
 **Files:**
 - Create: `deploy/time/Containerfile`, `deploy/time/tools.json`
@@ -78,52 +78,55 @@ Do this after Lenos accepts the second image (spec, Approaches). If he wants the
 
 **Interfaces:**
 - Image `localhost/axol-time:latest`: `podman build -f deploy/time/Containerfile -t axol-time .`
-- Same base digest as `deploy/sandbox/Containerfile`, user 10001, `pip install mcp-server-time==2026.11.18`, entrypoint `mcp-server-time`.
-- `deploy/time/tools.json` is the `list_tools` result: a list of `{ "type": "function", "function": { "name", "description", "parameters" } }`.
+- Same base digest as `deploy/sandbox/Containerfile`, user 10001, `pip install mcp-server-time==2026.11.18`.
+- Entrypoint `mcp-server-time --local-timezone UTC`, and `TZ=UTC`. Without the flag, `list_tools` writes the machine's zone into the descriptions.
+- `deploy/time/tools.json` is that `list_tools` result. The names are `get_current_time`, `convert_time`, and `get_time_ago`.
+- Built on the development Mac (the pinned digest is amd64, so Podman warned about the platform). The Ubuntu PC builds it again in Task 18.
 
-- [ ] **Step 1:** Write `tests/test_time_tools.py`:
+- [x] **Step 1:** Write `tests/test_time_tools.py`:
   - `test_time_tool_names_do_not_collide`: every name is outside `FILE_TOOL_NAMES` and is not `save_memory`, and the file is non-empty.
   - `test_time_schemas_are_function_tools`: each entry has `type == "function"` and a name.
-- [ ] **Step 2:** Run `.venv/bin/pytest tests/test_time_tools.py -q`. Expected: FAIL (file missing).
-- [ ] **Step 3:** Add the Containerfile. Run the server once, save `list_tools` as `deploy/time/tools.json`.
-- [ ] **Step 4:** Run the tests: PASS. Then build the image.
-- [ ] **Step 5:** Commit: "The time sandbox image, and the tool list checked in beside it".
+- [x] **Step 2:** Run `.venv/bin/pytest tests/test_time_tools.py -q`. Expected: FAIL (file missing).
+- [x] **Step 3:** Add the Containerfile. Run the server once with `--local-timezone UTC`, save `list_tools` as `deploy/time/tools.json`.
+- [x] **Step 4:** Run the tests: PASS. Then build the image. Tagged `localhost/axol-time:latest` on the Mac.
+- [x] **Step 5:** Commit. Landed with Tasks 1–5 in `cebd48c`.
 
 ### Task 4: A job opens a time sandbox only when a time tool is called
 
 **Files:**
-- Modify: `modules/jobs.py` (`JobTools`), `mock_server.py` (where `JobTools` is built, and `tools.list`)
+- Modify: `modules/jobs.py` (`JobTools`)
 - Test: `tests/test_jobs.py`
 
 **Interfaces:**
-- Schemas are the file tools, memory, and `deploy/time/tools.json`.
-- A time tool calls `SandboxFiles(..., profile="time")`. A file tool calls `SandboxFiles(..., profile="files")`. Each opens on first use.
-- Until Task 5, a time name in the job registry wins over `mcp_tools.sessions`, because the registry is checked first.
+- Schemas are the file tools, memory, and `deploy/time/tools.json` when the job's files object is a `SandboxFiles`. Local mode (`FileTools`) stays the five names it had.
+- `JobTools` creates the time `SandboxFiles` from the files sandbox's socket, job, and user. `run_turn` already passes that files sandbox, so `mock_server.py` did not grow a new construction.
+- A time tool calls `SandboxFiles(..., profile="time")`. A file tool calls `SandboxFiles(..., profile="files")`. Each opens on first use. `aclose` closes both.
 
-- [ ] **Step 1:** Write the tests, with the launcher fake `tests/test_jobs.py` already uses:
-  - `test_a_time_call_opens_only_the_time_sandbox`: one time-tool call. The launcher saw profile `time` and not `files`.
+- [x] **Step 1:** Write the tests, with the launcher fake `tests/test_jobs.py` already uses:
+  - `test_a_time_call_opens_only_the_time_sandbox`: one time-tool call. The spawn's image is `localhost/axol-time:latest` and the args have no `-v`. The profile name is not in the podman args; the image is how the test tells them apart.
   - `test_a_file_call_does_not_open_the_time_sandbox`: one `read_file`. The launcher saw profile `files` only.
   - `test_a_time_sandbox_that_cannot_start_returns_an_error`: the fake launcher refuses. The reply starts with `error: the sandbox couldn't start:`.
-- [ ] **Step 2:** Run `.venv/bin/pytest tests/test_jobs.py -q`. Expected: the new tests FAIL. The existing files tests still PASS.
-- [ ] **Step 3:** Add the second sandbox. It must not connect until a time tool is called.
-- [ ] **Step 4:** Run `.venv/bin/pytest tests/test_jobs.py tests/test_launcher.py -q`. Expected: PASS.
-- [ ] **Step 5:** Commit: "A time tool runs in its own sandbox, opened on first use".
+- [x] **Step 2:** Run `.venv/bin/pytest tests/test_jobs.py -q`. Expected: the new tests FAIL (`KeyError: 'get_current_time'`). The existing files tests still PASS.
+- [x] **Step 3:** Add the second sandbox. It must not connect until a time tool is called.
+- [x] **Step 4:** Run `.venv/bin/pytest tests/test_jobs.py tests/test_launcher.py -q`. Expected: PASS (52 passed).
+- [x] **Step 5:** Commit. Landed with Tasks 1–5 in `cebd48c`.
 
 ### Task 5: The harness no longer starts a tool
 
 **Files:**
-- Modify: `modules/agent.py`, `modules/mcp_tools.py`, `modules/__init__.py`, `mock_server.py`, `modules/settings.py`, `deploy/harness/Containerfile`, `tests/test_settings.py`
-- Delete: `deploy/harness/mcp_server.json`
+- Modify: `modules/agent.py`, `modules/__init__.py`, `mock_server.py`, `modules/settings.py`, `deploy/harness/Containerfile`, `tests/test_settings.py`, `tests/test_agent_limits.py`, `tests/test_agent_usage.py`
+- Delete: `deploy/harness/mcp_server.json`, `modules/mcp_tools.py`
 
 **Interfaces:**
 - `all_tool_schemas` returns the job's schemas only.
-- `call_tool` uses the job's registry only. An unknown name is still `error: unknown tool <name>`.
-- `AXOL_MCP_CONFIG` is no longer read. The repo-root `mcp_server.json` stays until Task 12, which removes the `uvx` fetch entry.
+- `call_tool` uses the job's registry only. An unknown name is still `error: unknown tool <name>`. `Agent` no longer takes `mcp_tools`.
+- `AXOL_MCP_CONFIG` is no longer a settings field. The repo-root `mcp_server.json` stays until Task 12, which removes the `uvx` fetch entry.
+- `AXOL_JOBS=local` has no clock. The clock tools are added only when the job's files object is a `SandboxFiles`.
 
-- [ ] **Step 1:** Update `test_defaults_match_today` so it no longer expects `mcp_config`. Run `.venv/bin/pytest tests/test_settings.py -q`. Expected: FAIL until the setting is removed.
-- [ ] **Step 2:** Remove `connect_mcp` from startup, the mcp schemas from the agent, the package from the harness Containerfile, the `AXOL_MCP_CONFIG` env line, and `deploy/harness/mcp_server.json`.
-- [ ] **Step 3:** Run `.venv/bin/pytest -q`. Expected: PASS.
-- [ ] **Step 4:** Commit: "The harness starts no MCP server; time lives in its sandbox".
+- [x] **Step 1:** Update `test_defaults_match_today` and `test_env_overrides` so they assert `not hasattr(settings, "mcp_config")`. Run those two tests. Expected: FAIL while the field exists.
+- [x] **Step 2:** Remove `mcp_config` from settings, `connect_mcp` from startup, the mcp schemas from the agent, the package and `AXOL_MCP_CONFIG` from the harness Containerfile, `deploy/harness/mcp_server.json`, and `modules/mcp_tools.py`.
+- [x] **Step 3:** Run `.venv/bin/pytest -q`. Expected: PASS (225 passed).
+- [x] **Step 4:** Commit. Landed with Tasks 1–4 in `cebd48c`.
 
 ### Task 6: An address is public, or it has a reason
 
@@ -296,7 +299,7 @@ Do this after Lenos accepts the second image (spec, Approaches). If he wants the
 - `check_job(job) -> None`. `job.tools` is a set of names.
 
 - [ ] **Step 1:** Write the tests:
-  - `test_files_and_time_are_allowed`: tools `read_file` and `get_current_time`. `check_job` returns `None`.
+  - `test_files_and_time_are_allowed`: tools `read_file` and `get_current_time`. `check_job` returns `None`. The same for `convert_time` and `get_time_ago`.
   - `test_research_alone_is_allowed`: tools `{research}`.
   - `test_research_and_a_file_tool_are_refused`: `research` plus `write_file` raises `ValueError` matching `a job can't have both web and private tools`.
   - `test_research_and_memory_are_refused`: `research` plus `save_memory`, the same error.

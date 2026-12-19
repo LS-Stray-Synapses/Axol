@@ -25,6 +25,7 @@ RUN pip install --no-cache-dir --root-user-action=ignore \
 # The harness code, then the built UI from stage 1.
 COPY mock_server.py ./
 COPY deploy/time/tools.json ./deploy/time/tools.json
+COPY deploy/internet/tools.json ./deploy/internet/tools.json
 COPY modules/ ./modules/
 COPY plugins/ ./plugins/
 COPY --from=ui /web/dist ./web/dist

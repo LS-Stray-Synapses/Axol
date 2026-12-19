@@ -441,6 +441,9 @@ class SlowAgent:
         while True:
             yield {"type": "text", "text": "."}
             await asyncio.sleep(0.05)
+    
+    async def split_request(self, *_, **__):
+        return "not json"
 
 
 @pytest.fixture

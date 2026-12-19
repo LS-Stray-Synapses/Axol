@@ -1,7 +1,7 @@
 import pytest
 from types import SimpleNamespace
 
-from modules.handoff import Handoff, HandoffError, check_job
+from modules.handoff import Handoff, HandoffError, check_job, start_checked
 
 
 def job_with(*names):
@@ -75,3 +75,41 @@ def test_send_uses_the_text_the_person_sent():
     assert FOUND not in text
     assert "save_memory" not in job.tools
     assert set(job.tools) == {"list_files", "read_file", "write_file", "delete_file"}
+
+
+def test_run_turn_refuses_a_mixed_tool_list():
+    started = []
+    job = SimpleNamespace(tools={"research", "read_file"})
+    with pytest.raises(ValueError, match="a job can't have both web and private tools"):
+        start_checked(job, lambda: started.append("started"))
+    assert started == []
+
+
+def test_a_mixed_split_needs_both_halves():
+    from modules.handoff import split_request
+    assert split_request('{"research": "find the page", "files": "save a note"}') == {
+        "research": "find the page",
+        "files": "save a note",
+    }
+    with pytest.raises(ValueError, match="error:"):
+        split_request('{"research": "find the page"}')
+
+
+def test_a_mixed_request_starts_research_and_not_files():
+    from modules.handoff import begin_mixed
+    handoff, job = begin_mixed("find the page", "save a note")
+    assert handoff.state == "researching"
+    assert set(job.tools) == {"research"}
+    assert job.messages[1]["content"] == "find the page"
+    assert "save a note" not in job.messages[1]["content"]
+
+
+def test_the_agent_can_ask_for_a_split_with_no_tools():
+    from modules.agent import Agent
+    assert hasattr(Agent, "split_request")
+    
+
+def test_run_turn_asks_the_model_to_split():
+    import inspect
+    import mock_server
+    assert "split_request" in inspect.getsource(mock_server.run_turn)

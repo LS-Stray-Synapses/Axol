@@ -133,6 +133,12 @@ export function reduce(state: ChatState, e: ServerEvent): ChatState {
       }));
     }
 
+    case "handoff":
+      return updateTurn(state, (m) => ({
+        ...m,
+        blocks: [...finishThinking(m.blocks), { kind: "handoff", id: e.id, text: e.text }],
+      }));
+
     case "done":
       return closeTurn(
         { ...state, usage: e.usage ?? state.usage },

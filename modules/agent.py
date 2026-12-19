@@ -62,6 +62,30 @@ class Agent():
             self._windows[model_name] = window
         return self._windows[model_name]
 
+    async def split_request(self, user_message: str, model_name: str | None = None) -> str:
+        """One model call, with no tools, that asks for the two halves of a mixed request."""
+        cfg = self.models[model_name or self.model_name]
+        client = AsyncOpenAI(base_url=cfg.host, api_key=cfg.api_key)
+        try:
+            reply = await client.chat.completions.create(
+                model=cfg.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": (
+                            "Split the user's request into JSON with two string fields: "
+                            "research and files. research is the web part. files is the "
+                            "part that uses their files. Reply with JSON only."
+                        ),
+                    },
+                    {"role": "user", "content": user_message},
+                ],
+                stream=False,
+            )
+            return reply.choices[0].message.content or ""
+        finally:
+            await client.close()
+
     async def run_agent(self, user_message: str, messages: list[dict] | None = None,
                         model_name: str | None = None, tools=None, max_tool_calls: int | None = None):
         """Run one turn. `messages` is the conversation's history (system prompt

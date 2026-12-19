@@ -87,4 +87,11 @@ describe("reduce", () => {
     ];
     expect(fold(events)).toBe(initialState);
   });
+
+  it("a handoff event becomes a card on the open turn", () => {
+    const s = fold([{ type: "handoff", id: "h1", text: "found it" }]);
+    expect(s.messages[0]!.blocks).toEqual([
+      { kind: "handoff", id: "h1", text: "found it" },
+    ]);
+  });
 });

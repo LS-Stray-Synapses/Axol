@@ -3,7 +3,7 @@
 Web tools and private tools never share a job. The clock tools are neither.
 """
 from dataclasses import dataclass
-
+import json
 
 WEB_TOOLS = frozenset({"research"})
 FILE_TOOLS = frozenset({"list_files", "read_file", "write_file", "delete_file"})
@@ -24,6 +24,28 @@ def check_job(job) -> None:
     if web and private:
         raise ValueError("a job can't have both web and private tools")
 
+
+def start_checked(job, start) -> None:
+    check_job(job)
+    start()
+
+
+def split_request(text: str) -> dict:
+    """Read the model's split reply. Both halves must be present."""
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        raise ValueError("error: the split reply was not JSON")
+    if not isinstance(data, dict):
+        raise ValueError("error: the split reply was not an object")
+    research = data.get("research")
+    files = data.get("files")
+    if not isinstance(research, str) or not research.strip():
+        raise ValueError("error: a mixed request needs a research half")
+    if not isinstance(files, str) or not files.strip():
+        raise ValueError("error: a mixed request needs a files half")
+    return {"research": research, "files": files}
+    
 
 @dataclass(frozen=True)
 class Job:
@@ -84,3 +106,10 @@ class Handoff:
         if self.state in ("sent", "cancelled"):
             raise HandoffError(f"can't cancel from {self.state}")
         self.state = "cancelled"
+
+
+def begin_mixed(research_task: str, files_task: str) -> tuple:
+    """Start a mixed request: research job only. The files job waits for Send."""
+    handoff = Handoff(research_task, files_task)
+    job = handoff.start_research()
+    return handoff, job

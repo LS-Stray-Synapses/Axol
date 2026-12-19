@@ -48,7 +48,8 @@ export type Block =
       done: boolean; // false until tool_result arrives
       isError: boolean;
       result?: unknown;
-    };
+    }
+    | { kind: "handoff"; id: string; text: string };
 
 export interface ChatMessage {
   id: string;

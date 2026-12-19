@@ -252,3 +252,10 @@ def test_local_mode_uses_the_same_tools(tmp_path):
     assert [s["function"]["name"] for s in tools.tool_schemas()] == [
         "list_files", "read_file", "write_file", "delete_file", "save_memory"]
     assert tools.tool_calls == 2
+
+
+def test_a_research_job_has_only_research(place):
+    files = SandboxFiles(place / "run" / "l.sock", new_job_id(), USER, profile="internet")
+    tools = JobTools(MemoryTools(place / "memory.md"), files)
+    assert set(tools.tool_registry()) == {"research"}
+    assert [s["function"]["name"] for s in tools.tool_schemas()] == ["research"]

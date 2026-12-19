@@ -166,6 +166,14 @@ export function replyApproval(id: string, approved: boolean): boolean {
   return send({ type: "approval_reply", id, approved });
 }
 
+export function sendHandoff(id: string, text: string): boolean {
+  return send({ type: "handoff_send", id, text });
+}
+
+export function cancelHandoff(id: string): boolean {
+  return send({ type: "handoff_cancel", id });
+}
+
 export function cancel(): boolean {
   return send({ type: "cancel" });
 }

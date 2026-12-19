@@ -213,9 +213,10 @@ class JobTools:
     """The tools one job may use: the file tools (in a sandbox, or local) plus memory.
     Shaped like LocalTools (tool_schemas, tool_registry) so the agent loop needs no change."""
 
-    def __init__(self, memory: MemoryTools, files: FileTools | SandboxFiles):
+    def __init__(self, memory: MemoryTools, files: FileTools | SandboxFiles, allow_memory: bool = True):
         self.memory = memory
         self.files = files
+        self.allow_memory = allow_memory
         self.tool_calls = 0
         self.research = isinstance(files, SandboxFiles) and files.profile == "internet"
         self.time = None
@@ -225,7 +226,9 @@ class JobTools:
     def tool_schemas(self) -> list[dict]:
         if self.research:
             return list(INTERNET_TOOLS)
-        schemas = [*FILE_TOOL_SCHEMAS, *self.memory.schemas()]
+        schemas = [*FILE_TOOL_SCHEMAS]
+        if self.allow_memory:
+            schemas += self.memory.schemas()
         if self.time is not None:
             schemas += TIME_TOOLS
         return schemas
@@ -234,8 +237,9 @@ class JobTools:
         if self.research:
             return {"research": self._research_tool()}
         registry = {s["function"]["name"]: self._file_tool(s["function"]["name"]) for s in FILE_TOOL_SCHEMAS}
-        for name, tool in self.memory.registry().items():
-            registry[name] = self._counted(tool)
+        if self.allow_memory:
+            for name, tool in self.memory.registry().items():
+                registry[name] = self._counted(tool)
         if self.time is not None:
             for schema in TIME_TOOLS:
                 name = schema["function"]["name"]

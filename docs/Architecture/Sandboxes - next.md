@@ -28,6 +28,8 @@ Both are small and independent. [Task B](../Tasks/Task%20B%20-%20parallel%20tool
 
 ## Part 2: internet jobs
 
+> [!done] Done 2026-12-19. Proof: [review note](../Reviews/2026-12-18%20Internet%20jobs.md).
+
 **1. Move the MCP servers into sandboxes**
 - **Do:** give each MCP server (today: `time`) its own profile, and run it through the launcher like the file tools.
 - **Why:** the harness should never run a tool itself (design §5.1). `time` is the last one it still runs.

@@ -1,4 +1,6 @@
 import pytest
+import json
+from pathlib import Path
 
 from modules.research import NotText, page_to_text, research_reply
 
@@ -54,3 +56,10 @@ def test_a_bad_status_is_an_error():
 def test_a_non_text_reply_names_the_type():
     assert research_reply("https://example.com/", 200, "image/png", b"\x89PNG") == (
         "error: https://example.com/ isn't text (image/png)")
+    
+
+def test_research_schema_is_the_only_internet_tool():
+    tools = json.loads(
+        (Path(__file__).parent.parent / "deploy" / "internet" / "tools.json").read_text(encoding="utf-8"))
+    names = [tool["function"]["name"] for tool in tools]
+    assert names == ["research"]

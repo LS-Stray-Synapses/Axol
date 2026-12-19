@@ -73,9 +73,11 @@ class Agent():
                     {
                         "role": "system",
                         "content": (
-                            "Split the user's request into JSON with two string fields: "
-                            "research and files. research is the web part. files is the "
-                            "part that uses their files. Reply with JSON only."
+                            "Split the user's request into JSON. "
+                            "Use the field research for the web part, and the field files "
+                            "for the part that uses their files. "
+                            "Omit a field when that half is not needed. "
+                            "Reply with JSON only."
                         ),
                     },
                     {"role": "user", "content": user_message},

@@ -37,7 +37,7 @@ from modules.file_tools import FileTools
 from modules.jobs import JobTools, SandboxFiles, new_job_id
 from modules.job_records import JobRecords
 from types import SimpleNamespace
-from modules.handoff import begin_mixed, split_request as parse_split, start_checked
+from modules.handoff import RESEARCH_PROMPT, begin_mixed, split_request as parse_split, start_checked
 
 SETTINGS = load_settings()
 
@@ -412,6 +412,32 @@ def pick_scenario(text: str):
     return basic
 
 
+async def run_research_only(t: Turn, research_task: str, conversation_id: str) -> None:
+    """A web-only turn: one research job, no Send card."""
+    job = new_job_id()
+    tools = None
+    try:
+        files = SandboxFiles(SETTINGS.launcher_socket, job, t.user.id, profile="internet")
+        tools = JobTools(t.space.memory(source=f"chat {conversation_id}"), files)
+        start_checked(
+            SimpleNamespace(tools=set(tools.tool_registry())),
+            lambda: JOBS.start(job, t.user.id, conversation_id, "internet"),
+        )
+        history = [{"role": "system", "content": RESEARCH_PROMPT}]
+        turn = app.state.agent.run_agent(
+            research_task, history, model_name=t.model_name, tools=tools, max_tool_calls=JOB_TOOL_CALLS)
+        async with asyncio.timeout(JOB_SECONDS), contextlib.aclosing(turn) as events:
+            async for event in events:
+                await t.send(event)
+        await t.send({"type": "done"})
+    finally:
+        if tools is not None:
+            with contextlib.suppress(Exception):
+                await tools.aclose()
+        if JOBS.get(job):
+            JOBS.finish(job, "done", tool_calls=tools.tool_calls if tools else 0, error="")
+
+
 async def run_mixed(t: Turn, halves: dict, conversation_id: str) -> None:
     """Research first. The files job waits for Send."""
     files_job = None
@@ -516,8 +542,12 @@ async def run_turn(t: Turn, text: str, conversation_id: str | None = None) -> No
             halves = parse_split(raw)
         except Exception:
             halves = None
-        if halves is not None:
+        if halves is not None and "research" in halves and "files" in halves:
             await run_mixed(t, halves, conversation_id)
+            await t.send({"type": "status", "state": "idle"})
+            return
+        if halves is not None and "research" in halves:
+            await run_research_only(t, halves["research"], conversation_id)
             await t.send({"type": "status", "state": "idle"})
             return
         files = (SandboxFiles(SETTINGS.launcher_socket, job, t.user.id) if SETTINGS.jobs == "sandbox"

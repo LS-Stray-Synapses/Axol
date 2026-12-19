@@ -92,7 +92,7 @@ def test_a_mixed_split_needs_both_halves():
         "files": "save a note",
     }
     with pytest.raises(ValueError, match="error:"):
-        split_request('{"research": "find the page"}')
+        split_request("{}")
 
 
 def test_a_mixed_request_starts_research_and_not_files():
@@ -113,3 +113,13 @@ def test_run_turn_asks_the_model_to_split():
     import inspect
     import mock_server
     assert "split_request" in inspect.getsource(mock_server.run_turn)
+
+
+def test_a_files_request_starts_one_files_job():
+    from modules.handoff import split_request
+    assert split_request('{"files": "save a note"}') == {"files": "save a note"}
+
+
+def test_a_web_request_starts_one_research_job():
+    from modules.handoff import split_request
+    assert split_request('{"research": "find the page"}') == {"research": "find the page"}

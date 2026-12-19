@@ -31,20 +31,23 @@ def start_checked(job, start) -> None:
 
 
 def split_request(text: str) -> dict:
-    """Read the model's split reply. Both halves must be present."""
+    """Read the model's split reply. One half, or both, may be present."""
     try:
         data = json.loads(text)
     except json.JSONDecodeError:
         raise ValueError("error: the split reply was not JSON")
     if not isinstance(data, dict):
         raise ValueError("error: the split reply was not an object")
+    halves = {}
     research = data.get("research")
     files = data.get("files")
-    if not isinstance(research, str) or not research.strip():
-        raise ValueError("error: a mixed request needs a research half")
-    if not isinstance(files, str) or not files.strip():
-        raise ValueError("error: a mixed request needs a files half")
-    return {"research": research, "files": files}
+    if isinstance(research, str) and research.strip():
+        halves["research"] = research
+    if isinstance(files, str) and files.strip():
+        halves["files"] = files
+    if not halves:
+        raise ValueError("error: the split reply needs a research half or a files half")
+    return halves
     
 
 @dataclass(frozen=True)

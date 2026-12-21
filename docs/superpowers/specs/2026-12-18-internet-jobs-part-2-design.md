@@ -1,6 +1,6 @@
 # Job sandboxes, part 2: internet jobs
 
-**Status:** proposed, 2026-12-18. Part 2 of project 3 in the [roadmap](../../Roadmap.md). Part 1: [the sandbox and the launcher](2026-11-26-job-sandboxes-part1-design.md). The steps this covers are [Sandboxes: what's next](../../Architecture/Sandboxes%20-%20next.md), "Part 2". Section 1 (the clock leaves the harness) is in `cebd48c` on `task-internet-jobs`. The filter, the research tool, and the Send gate are not built. The clock still has to be proved in the containers on the Ubuntu PC.
+**Status:** done 2026-12-19; the proof is in the [review note](../../Reviews/2026-12-18%20Internet%20jobs.md). Part 2 of project 3 in the [roadmap](../../Roadmap.md). Part 1: [the sandbox and the launcher](2026-11-26-job-sandboxes-part1-design.md). The steps this covers are [Sandboxes: what's next](../../Architecture/Sandboxes%20-%20next.md), "Part 2".
 
 The agent can read the public web. A page cannot reach the person's files, the LAN, the VPN, or Axol. The harness runs no tool code.
 

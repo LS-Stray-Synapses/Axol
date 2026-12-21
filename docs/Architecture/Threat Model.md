@@ -6,7 +6,7 @@ tags: [architecture, security]
 # Threat model
 
 > [!note] One page, updated at the end of every project
-> What or who we defend against, what stops each threat **today**, and what's still open. Last updated: **2026-11-29, end of project 3 part 1 (job sandboxes), with the plans for context and experiments.** See [Secure Axol](Secure%20Axol.md) for the direction, [Containers](Containers.md) for how project 1 works, and [Sandboxes](Sandboxes.md) for the job sandboxes.
+> What or who we defend against, what stops each threat **today**, and what's still open. Last updated: **2026-12-19, end of project 3 part 2 (internet jobs).** See [Secure Axol](Secure%20Axol.md) for the direction, [Containers](Containers.md) for how project 1 works, and [Sandboxes](Sandboxes.md) for the job sandboxes.
 
 ## What we protect
 
@@ -20,7 +20,7 @@ tags: [architecture, security]
 
 | # | Threat | Stopped today by | Still open → project |
 |---|---|---|---|
-| 1 | **A web page with hidden instructions** (prompt injection) | The agent has no internet tool at all: `fetch` is off, and neither container can reach the internet. Memory entries record their source | When web access returns, the split internet / files jobs, and memory that needs approval → 3 |
+| 1 | **A web page with hidden instructions** (prompt injection) | A research job has only `research`: no files, no memory. The page comes back labelled as information, not instructions. A mixed request shows that text, and **Send** is what the files job receives. That files job has no `save_memory`. Memory entries record their source | Memory that needs approval after a web job → 3 part 4. Automatic checks of the handoff, instead of the click |
 | 2 | **A website you have open drives the agent** through `ws://localhost` | `Origin` allow-list on `/ws` (HTTP 403 for others) | — |
 | 3 | **A confused or looping model** | Per job: 50 tool calls and 10 minutes, then it stops with a message. Container limits on memory, CPU and processes; read-only root filesystems, non-root users | A watchdog and undo → 3, 5 |
 | 4 | **The agent escapes the workspace** (`../` in a filename) | The file tools run in a sandbox that holds only the job owner's folder. Inside it, `modules/paths.confined()` still checks every name (`..`, absolute paths, symlinks) | — |
@@ -36,16 +36,17 @@ tags: [architecture, security]
 | 14 | **One user reaching another's data** | Folders named by random user id; every path from the session, never the browser; operations checked against a role table; admins can't read others' data through Axol. Tested with a foreign chat id and `../` paths | Sharing (deliberate, with permissions) → later |
 | 15 | **A one-time link leaking** (logs, chat history) | Links work once, for 24 h; tokens are stored only as hashes and filtered out of the request log | — |
 | 16 | **Another website using your login** | HttpOnly, SameSite=Strict cookies; Origin checked on `/ws` and every `/api` POST | — |
-| 17 | **A broken or taken-over harness** asks for more than a job should get | Only the launcher starts containers. It accepts one exact request, checks the user's folder, and builds every flag itself; anything else is refused and logged. The socket is your user's only, read-only in the harness | The harness still holds everyone's chats and memory → audit log (3), resume (5) |
-| 18 | **Code in a sandbox escapes it** | No network, read-only root, no capabilities, `no-new-privileges`, rootless Podman (an escape lands as your user, not root), one mount, deleted after the job | Experiments as a separate user; gVisor measured later → [Experiment mode](Experiment%20mode.md) |
+| 17 | **A broken or taken-over harness** asks for more than a job should get | Only the launcher starts containers. It accepts one exact request, checks the user's folder when the profile has a workspace, and builds every flag itself; anything else is refused and logged. The socket is your user's only, read-only in the harness | The harness still holds everyone's chats and memory → audit log (3), resume (5) |
+| 18 | **Code in a sandbox escapes it** | Files and time sandboxes have no network. An internet sandbox is on `axol-egress` only, whose only door is the proxy. Read-only root, no capabilities, `no-new-privileges`, rootless Podman (an escape lands as your user, not root). Files: one mount. Time and internet: no mount. Deleted after the job | Experiments as a separate user; gVisor measured later → [Experiment mode](Experiment%20mode.md) |
 | 19 | **A runaway job** (a loop, a huge file, a box that won't stop) | Per job: 50 tool calls, 10 minutes. Per sandbox: 512 MB, 1 CPU, 64 processes, Podman's `--timeout`. Reads over 50 KB refused; messages over 1 MB end the job. Every way a job ends removes its box (< 0.4 s, proven) | Disk quotas → 3. Chats overflowing the model's window → [Task A](../Tasks/Task%20A%20-%20fit%20the%20context.md) |
 | 20 | **The launcher flooded with requests** | Requests over 4 KB refused; 2 sandboxes per person and 4 in all; a refused request starts nothing | Rate limits per person, if it's ever needed → later |
 | 21 | **File contents end up in system logs** | Sandboxes run with `--log-driver none`, so the journal records only start and stop, not what they print | — |
-| 22 | **Private data leaks through the context** (a web job that carries your chat, files or memory) | Today no job has internet | Jobs with internet start with a fresh context: only their task, which you see (design §5.2, rule 8) → 3 |
+| 22 | **Private data leaks through the context** (a web job that carries your chat, files or memory) | A research job starts with a fresh context: the research prompt and its task. It has no file tools and no memory. The files job after Send sees the sent text, not the chat | — |
 | 23 | **Your context sent to a cloud model** | Only local models today | Cloud models marked "leaves this machine", never with private files without your OK → 4 |
-| 24 | **Downloaded code abuses your connection** (scans, spam, illegal downloads) | No job has internet today | Experiment traffic through the filter, logged and limited → [Experiment mode](Experiment%20mode.md) |
+| 24 | **Downloaded code abuses your connection** (scans, spam, illegal downloads) | Internet jobs may open only public HTTP and HTTPS, through the proxy. Ports other than 80 and 443 are refused | Experiment traffic through the filter, logged and limited → [Experiment mode](Experiment%20mode.md) |
 | 25 | **Tool calls in one reply race each other** (two writes to one file, write then read) | Nothing yet: since task B they all start together, and a mixed file was seen 84 times in 200 | [Task C](../Tasks/Task%20C%20-%20tools%20that%20must%20run%20in%20order.md): order kept, reads together, atomic writes |
 | 26 | **A model-written script (code mode) does damage** | No code mode yet | Runs in the job's sandbox, every inner call checked, undo and the audit log first → [what's next](Sandboxes%20-%20next.md), step 13 |
+| 27 | **A web fetch reaches this machine, the LAN, the VPN, or Axol** (SSRF) | The internet sandbox has no route of its own. The proxy resolves the name, refuses loopback, LAN, VPN, link-local, and anything not public, pins the address, and checks again after a redirect. `axol-llama` does not resolve from the proxy. Proved from inside a sandbox, 2026-12-19 | Per-job request and byte limits; one proxy per job, if Lenos wants that |
 
 ## Assumptions
 

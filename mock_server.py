@@ -21,7 +21,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from modules import LocalTools, MCPTools, ModelConfig, Agent
+from modules import LocalTools, ModelConfig, Agent
 from modules.sessions import SessionStore
 import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -36,13 +36,14 @@ from modules.userspace import UserSpace, migrate_legacy
 from modules.file_tools import FileTools
 from modules.jobs import JobTools, SandboxFiles, new_job_id
 from modules.job_records import JobRecords
+from types import SimpleNamespace
+from modules.handoff import RESEARCH_PROMPT, begin_mixed, split_request as parse_split, start_checked
 
 SETTINGS = load_settings()
 
 ROOT = Path(__file__).parent
 WORKSPACE = SETTINGS.workspace_dir
 MEMORY_FILE = SETTINGS.data_dir / "memory.md"  # before accounts; moved to the first admin (userspace.py)
-MCP_CONFIG = SETTINGS.mcp_config
 PLUGINS_DIR = ROOT / "plugins"
 DIST_DIR = ROOT / "web" / "dist"
 
@@ -110,7 +111,6 @@ def build_agent() -> Agent:
     nobody = SETTINGS.data_dir / "users" / "_none"
     return Agent(
         local_tools=LocalTools(workspace=nobody, memory_file=nobody / "memory.md"),
-        mcp_tools=MCPTools(config_path=MCP_CONFIG),
         models=MODELS,
         model_name=LLAMA_MODEL,
         messages=[],
@@ -152,8 +152,6 @@ async def lifespan(app: FastAPI):
     try:
         app.state.agent = build_agent()
         app.state.local_tools = app.state.agent.local_tools
-        app.state.mcp_tools = app.state.agent.mcp_tools
-        await app.state.mcp_tools.connect_mcp(app.state.exit_stack)
         token = ACCOUNTS.setup_token()  # None once anyone has an account
         if token:
             print(f"  [accounts] no accounts yet. Create the first admin (link works once, for 24 h):")
@@ -178,6 +176,7 @@ class Turn:
         self.model_name = model_name  # this connection's (conversation's) model, not everyone's
         self.task: asyncio.Task | None = None
         self.approvals: dict[str, asyncio.Future[bool]] = {}
+        self.handoffs: dict[str, asyncio.Future[str | None]] = {}
         self.plugin_errors: list[dict] = []
         self.loaded: set[str] = set()  # plugins this browser has been told to load
 
@@ -218,6 +217,15 @@ class Turn:
         finally:
             self.approvals.pop(call_id, None)
 
+    async def ask_handoff(self, handoff_id: str, text: str) -> str | None:
+        """Show the Send card and wait for Send (the edited text) or Cancel (None)."""
+        future = asyncio.get_running_loop().create_future()
+        self.handoffs[handoff_id] = future
+        await self.send({"type": "handoff", "id": handoff_id, "text": text})
+        try:
+            return await future
+        finally:
+            self.handoffs.pop(handoff_id, None)
 
 # ---------------------------------------------------------------------------
 # Scenarios. Each one is just a sequence of contract events with delays.
@@ -381,9 +389,19 @@ async def plugin_healthy(t: Turn, _: str) -> None:
     await t.send({"type": "done"})
 
 
+async def handoff(t: Turn, _: str) -> None:
+    await t.stream("text", "I found this on the web.")
+    sent = await t.ask_handoff("h1", "Example Domain. This domain is for use in examples.")
+    if sent is None:
+        await t.stream("text", "Cancelled. Nothing was written.")
+    else:
+        await t.stream("text", "Sent.")
+    await t.send({"type": "done"})
+
+
 SCENARIOS = {
     f.__name__: f
-    for f in (basic, tools, approval, error, long, xss, malformed, cancel, plugin, unplug, plugin_crash, plugin_healthy)
+    for f in (basic, tools, approval, error, long, xss, malformed, cancel, plugin, unplug, plugin_crash, plugin_healthy, handoff)
 }
 
 
@@ -392,6 +410,98 @@ def pick_scenario(text: str):
         name = text.removeprefix("/scenario").strip()
         return SCENARIOS.get(name, basic)
     return basic
+
+
+async def run_research_only(t: Turn, research_task: str, conversation_id: str) -> None:
+    """A web-only turn: one research job, no Send card."""
+    job = new_job_id()
+    tools = None
+    try:
+        files = SandboxFiles(SETTINGS.launcher_socket, job, t.user.id, profile="internet")
+        tools = JobTools(t.space.memory(source=f"chat {conversation_id}"), files)
+        start_checked(
+            SimpleNamespace(tools=set(tools.tool_registry())),
+            lambda: JOBS.start(job, t.user.id, conversation_id, "internet"),
+        )
+        history = [{"role": "system", "content": RESEARCH_PROMPT}]
+        turn = app.state.agent.run_agent(
+            research_task, history, model_name=t.model_name, tools=tools, max_tool_calls=JOB_TOOL_CALLS)
+        async with asyncio.timeout(JOB_SECONDS), contextlib.aclosing(turn) as events:
+            async for event in events:
+                await t.send(event)
+        await t.send({"type": "done"})
+    finally:
+        if tools is not None:
+            with contextlib.suppress(Exception):
+                await tools.aclose()
+        if JOBS.get(job):
+            JOBS.finish(job, "done", tool_calls=tools.tool_calls if tools else 0, error="")
+
+
+async def run_mixed(t: Turn, halves: dict, conversation_id: str) -> None:
+    """Research first. The files job waits for Send."""
+    files_job = None
+    handoff, research_job = begin_mixed(halves["research"], halves["files"])
+    job = new_job_id()
+    tools = None
+    answer = ""
+    try:
+        files = SandboxFiles(SETTINGS.launcher_socket, job, t.user.id, profile="internet")
+        tools = JobTools(t.space.memory(source=f"chat {conversation_id}"), files)
+        start_checked(
+            SimpleNamespace(tools=set(tools.tool_registry())),
+            lambda: JOBS.start(job, t.user.id, conversation_id, "internet"),
+        )
+        history = [research_job.messages[0]]
+        turn = app.state.agent.run_agent(
+            halves["research"], history, model_name=t.model_name, tools=tools, max_tool_calls=JOB_TOOL_CALLS)
+        async with asyncio.timeout(JOB_SECONDS), contextlib.aclosing(turn) as events:
+            async for event in events:
+                if event.get("type") == "text":
+                    answer += event["text"]
+                await t.send(event)
+        card = handoff.research_done(answer)
+        sent = await t.ask_handoff(job, card["text"])
+        if sent is None:
+            handoff.cancel()
+            await t.send({"type": "text", "text": "Cancelled. Nothing was written."})
+            await t.send({"type": "done"})
+            return
+        files_job = handoff.send(sent)
+    finally:
+        if tools is not None:
+            with contextlib.suppress(Exception):
+                await tools.aclose()
+        if JOBS.get(job):
+            JOBS.finish(job, "done", tool_calls=tools.tool_calls if tools else 0, error="")
+
+    if files_job is None:
+        return
+
+    job = new_job_id()
+    tools = None
+    try:
+        files = (SandboxFiles(SETTINGS.launcher_socket, job, t.user.id) if SETTINGS.jobs == "sandbox"
+                 else FileTools(t.space.workspace))
+        tools = JobTools(t.space.memory(source=f"chat {conversation_id}"), files, allow_memory=False)
+        start_checked(
+            SimpleNamespace(tools=set(tools.tool_registry())),
+            lambda: JOBS.start(job, t.user.id, conversation_id, "files"),
+        )
+        history = [files_job.messages[0]]
+        turn = app.state.agent.run_agent(
+            files_job.messages[1]["content"], history, model_name=t.model_name,
+            tools=tools, max_tool_calls=JOB_TOOL_CALLS)
+        async with asyncio.timeout(JOB_SECONDS), contextlib.aclosing(turn) as events:
+            async for event in events:
+                await t.send(event)
+        await t.send({"type": "done"})
+    finally:
+        if tools is not None:
+            with contextlib.suppress(Exception):
+                await tools.aclose()
+        if JOBS.get(job):
+            JOBS.finish(job, "done", tool_calls=tools.tool_calls if tools else 0, error="")
 
 
 async def run_turn(t: Turn, text: str, conversation_id: str | None = None) -> None:
@@ -427,10 +537,26 @@ async def run_turn(t: Turn, text: str, conversation_id: str | None = None) -> No
         agent = app.state.agent
         if conversation_id is None or not sessions.valid(conversation_id):
             raise ValueError(f"invalid conversation id {conversation_id!r}")
-        JOBS.start(job, t.user.id, conversation_id, "files")
+        try:
+            raw = await agent.split_request(text, t.model_name)
+            halves = parse_split(raw)
+        except Exception:
+            halves = None
+        if halves is not None and "research" in halves and "files" in halves:
+            await run_mixed(t, halves, conversation_id)
+            await t.send({"type": "status", "state": "idle"})
+            return
+        if halves is not None and "research" in halves:
+            await run_research_only(t, halves["research"], conversation_id)
+            await t.send({"type": "status", "state": "idle"})
+            return
         files = (SandboxFiles(SETTINGS.launcher_socket, job, t.user.id) if SETTINGS.jobs == "sandbox"
                  else FileTools(t.space.workspace))
         tools = JobTools(t.space.memory(source=f"chat {conversation_id}"), files)
+        start_checked(
+            SimpleNamespace(tools=set(tools.tool_registry())),
+            lambda: JOBS.start(job, t.user.id, conversation_id, "files"),
+        )
         # Fresh system prompt each turn, so memory saved in any chat reaches every chat.
         system = {"role": "system", "content": SYSTEM_PROMPT.format(memory=tools.memory.load_memory())}
         history = [system, *sessions.load(conversation_id)]
@@ -713,6 +839,16 @@ async def ws_endpoint(ws: WebSocket):
                 future = t.approvals.get(msg.get("id"))
                 if future and not future.done():
                     future.set_result(bool(msg.get("approved")))
+            
+            elif kind == "handoff_send":
+                future = t.handoffs.get(msg.get("id"))
+                if future and not future.done():
+                    future.set_result(str(msg.get("text", "")))
+
+            elif kind == "handoff_cancel":
+                future = t.handoffs.get(msg.get("id"))
+                if future and not future.done():
+                    future.set_result(None)
 
             elif kind == "cancel":
                 if t.task and not t.task.done():

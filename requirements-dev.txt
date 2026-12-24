@@ -3,3 +3,4 @@
 -r requirements.txt
 pytest==9.2.0
 httpx==0.28.1   # FastAPI's TestClient needs it to fake connections in tests
+mcp-server-time==2026.11.18   # tests/test_jobs.py starts this as the fake time sandbox

@@ -21,6 +21,7 @@ export type ServerEvent =
   | { type: "tool_call"; id: string; name: string; args: Record<string, unknown> }
   | { type: "tool_result"; id: string; name: string; result: unknown; is_error: boolean }
   | { type: "approval_request"; id: string; tool: string; args: Record<string, unknown>; reason: string }
+  | { type: "handoff"; id: string; text: string }
   | { type: "done"; usage?: Usage }
   | { type: "error"; message: string }
   | { type: "operation_result"; request_id: string; ok: boolean; result?: unknown; error?: string }
@@ -41,6 +42,8 @@ export type ClientEvent =
   | { type: "user_message"; text: string; conversation_id?: string }
   | { type: "model_change"; model: string }
   | { type: "approval_reply"; id: string; approved: boolean }
+  | { type: "handoff_send"; id: string; text: string }
+  | { type: "handoff_cancel"; id: string }
   | { type: "cancel" }
   | { type: "call_operation"; request_id: string; name: string; args: Record<string, unknown> }
   | { type: "plugin_error"; name: string; slot: string; error: string };
@@ -95,6 +98,7 @@ const SERVER_CHECKS: { [T in ServerEventType]: Record<Exclude<keyof EventOf<T>, 
   tool_call: { id: str, name: str, args: obj },
   tool_result: { id: str, name: str, result: present, is_error: bool },
   approval_request: { id: str, tool: str, args: obj, reason: str },
+  handoff: { id: str, text: str },
   done: { usage: optional(usage) },
   error: { message: str },
   operation_result: { request_id: str, ok: bool, result: optional(present), error: optional(str) },

@@ -22,6 +22,9 @@ REPO = Path(__file__).parent.parent
 USER = "3f9a0c1d2e3b4a59"
 PROFILES = {"files": {"image": "x", "network": "none", "workspace": "rw", "memory": "512m",
                       "cpus": "1", "pids": 64, "seconds": 30}}
+TIME = {"image": "localhost/axol-time:latest", "network": "none", "workspace": None,
+        "memory": "128m", "cpus": "0.5", "pids": 32, "seconds": 30}
+BOTH = {"files": PROFILES["files"], "time": TIME}
 
 
 class SandboxSpawn:
@@ -39,6 +42,21 @@ class SandboxSpawn:
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
 
 
+class SpawnBoth(SandboxSpawn):
+    """A files sandbox as today. A profile with no -v starts the clock server."""
+    def __init__(self):
+        super().__init__()
+        self.calls = []
+
+    async def __call__(self, args):
+        self.calls.append(args)
+        if "-v" not in args:
+            self.count += 1
+            return await asyncio.create_subprocess_exec(
+                sys.executable, "-m", "mcp_server_time", "--local-timezone", "UTC",
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+        return await super().__call__(args)
+
 async def _quiet(args):
     return ""
 
@@ -50,8 +68,8 @@ def place():
     return root
 
 
-async def launcher_on(place, spawn):
-    launcher = Launcher(PROFILES, place / "ws", spawn=spawn, run=_quiet)
+async def launcher_on(place, spawn, profiles=PROFILES):
+    launcher = Launcher(profiles, place / "ws", spawn=spawn, run=_quiet)
     return await serve(place / "run" / "l.sock", launcher)
 
 
@@ -93,6 +111,52 @@ def test_no_sandbox_until_a_file_tool_is_called(place):
         assert tools.tool_calls == 1
     run(body())
 
+
+def test_a_time_call_opens_only_the_time_sandbox(place):
+    async def body():
+        spawn = SpawnBoth()
+        server = await launcher_on(place, spawn, BOTH)
+        files = SandboxFiles(place / "run" / "l.sock", new_job_id(), USER)
+        tools = JobTools(MemoryTools(place / "memory.md"), files)
+        try:
+            text = await tools.tool_registry()["get_current_time"](timezone="UTC")
+        finally:
+            await tools.aclose()
+            server.close()
+            await server.wait_closed()
+        assert [args[-1] for args in spawn.calls] == ["localhost/axol-time:latest"]
+        assert all("-v" not in args for args in spawn.calls)
+        assert not text.startswith("error:")
+    run(body())
+
+
+def test_a_file_call_does_not_open_the_time_sandbox(place):
+    async def body():
+        (place / "ws" / USER / "a.md").write_text("hi")
+        spawn = SpawnBoth()
+        server = await launcher_on(place, spawn, BOTH)
+        files = SandboxFiles(place / "run" / "l.sock", new_job_id(), USER)
+        tools = JobTools(MemoryTools(place / "memory.md"), files)
+        try:
+            text = await tools.tool_registry()["read_file"](filename="a.md")
+        finally:
+            await tools.aclose()
+            server.close()
+            await server.wait_closed()
+        assert text == "hi"
+        assert [args[-1] for args in spawn.calls] == ["x"]
+    run(body())
+
+
+def test_a_time_sandbox_that_cannot_start_returns_an_error(place):
+    async def body():
+        files = SandboxFiles(place / "nothing.sock", new_job_id(), USER)
+        tools = JobTools(MemoryTools(place / "memory.md"), files)
+        text = await tools.tool_registry()["get_current_time"](timezone="UTC")
+        await tools.aclose()
+        return text
+    assert run(body()).startswith("error: the sandbox couldn't start:")
+    
 
 def test_parallel_calls_start_one_sandbox(place):
     async def body():
@@ -188,3 +252,10 @@ def test_local_mode_uses_the_same_tools(tmp_path):
     assert [s["function"]["name"] for s in tools.tool_schemas()] == [
         "list_files", "read_file", "write_file", "delete_file", "save_memory"]
     assert tools.tool_calls == 2
+
+
+def test_a_research_job_has_only_research(place):
+    files = SandboxFiles(place / "run" / "l.sock", new_job_id(), USER, profile="internet")
+    tools = JobTools(MemoryTools(place / "memory.md"), files)
+    assert set(tools.tool_registry()) == {"research"}
+    assert [s["function"]["name"] for s in tools.tool_schemas()] == ["research"]

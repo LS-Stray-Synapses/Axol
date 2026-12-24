@@ -22,11 +22,11 @@ cd web && npm run dev                                                    # the U
 
 ## Check it
 
-| What | Command | Count (2026-12-12) |
+| What | Command | Count (2026-12-19) |
 |---|---|---|
-| Python | `.venv/bin/pytest -q` | 215 |
+| Python | `.venv/bin/pytest -q` | 281 |
 | UI types | `npm run typecheck` (in `web/`) | — |
-| UI | `npm test` (in `web/`) | 117 |
+| UI | `npm test` (in `web/`) | 120 |
 | Browser | `npm run e2e` (in `web/`) | 22 |
 | The real thing | `./axol rebuild`, then try it | — |
 

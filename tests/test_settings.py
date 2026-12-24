@@ -9,7 +9,6 @@ AXOL_VARS = [
     "AXOL_OLLAMA_URL",
     "AXOL_DATA_DIR",
     "AXOL_WORKSPACE_DIR",
-    "AXOL_MCP_CONFIG",
     "AXOL_ALLOWED_ORIGINS",
     "AXOL_PUBLIC_URL",
     "AXOL_SCENARIOS",
@@ -22,7 +21,6 @@ FAKE_VALUES = {
     "AXOL_OLLAMA_URL": "http://fake-ollama:1/v1",
     "AXOL_DATA_DIR": "/fake",
     "AXOL_WORKSPACE_DIR": "/fake/workspace",
-    "AXOL_MCP_CONFIG": "/fake/config",
     "AXOL_ALLOWED_ORIGINS": "http://fake-ui:1",
     "AXOL_PUBLIC_URL": "http://fake-public:2",
     "AXOL_SCENARIOS": "1",
@@ -39,7 +37,7 @@ def test_defaults_match_today(monkeypatch):
     assert settings.ollama_url == "http://localhost:11434/v1"
     assert settings.data_dir == REPO_ROOT
     assert settings.workspace_dir == REPO_ROOT / "workspace"
-    assert settings.mcp_config == REPO_ROOT / "mcp_server.json"
+    assert not hasattr(settings, "mcp_config")
     assert settings.allowed_origins == (
         "http://localhost:5173",
         "http://127.0.0.1:5173",
@@ -78,7 +76,7 @@ def test_env_overrides(monkeypatch):
     assert settings.ollama_url == FAKE_VALUES["AXOL_OLLAMA_URL"]
     assert settings.data_dir == Path(FAKE_VALUES["AXOL_DATA_DIR"])
     assert settings.workspace_dir == Path(FAKE_VALUES["AXOL_WORKSPACE_DIR"])
-    assert settings.mcp_config == Path(FAKE_VALUES["AXOL_MCP_CONFIG"])
+    assert not hasattr(settings, "mcp_config")
     assert settings.allowed_origins == (FAKE_VALUES["AXOL_ALLOWED_ORIGINS"],)
     assert settings.public_url == FAKE_VALUES["AXOL_PUBLIC_URL"]
     assert settings.scenarios is True

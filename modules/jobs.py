@@ -20,11 +20,16 @@ from mcp.shared.message import SessionMessage
 
 from .file_tools import FILE_TOOL_SCHEMAS, FileTools
 from .memory_tools import MemoryTools
+from .research import research_reply
 
 # One message from a sandbox may be at most this big. A bigger one ends the job, so a
 # broken or hostile sandbox can't fill the shared harness's memory (1 GB for everyone).
 MAX_MESSAGE = 1024 * 1024
 START_SECONDS = 30
+TIME_TOOLS = json.loads(
+    (Path(__file__).resolve().parent.parent / "deploy" / "time" / "tools.json").read_text(encoding="utf-8"))
+INTERNET_TOOLS = json.loads(
+    (Path(__file__).resolve().parent.parent / "deploy" / "internet" / "tools.json").read_text(encoding="utf-8"))
 
 
 class LauncherError(RuntimeError):
@@ -127,6 +132,21 @@ def _reason(error: BaseException) -> str:
         error = error.exceptions[0]
     return str(error) or type(error).__name__
 
+    
+def _fetch_body(text: str) -> tuple[str, bytes]:
+    """The type and body inside mcp-server-fetch's text wrapper."""
+    content_type = "text/markdown"
+    rest = text
+    raw_mark = " cannot be simplified to markdown, but here is the raw content:\n"
+    if rest.startswith("Content type ") and raw_mark in rest:
+        head, _, rest = rest.partition(raw_mark)
+        content_type = head.removeprefix("Content type ")
+        if content_type == "(not declared)":
+            content_type = ""
+    if rest.startswith("Contents of "):
+        _, _, rest = rest.partition(":\n")
+    return content_type, rest.encode("utf-8")
+
 
 class SandboxFiles:
     """The file tools of one job, in its sandbox. The session lives in a task of its own,
@@ -193,18 +213,37 @@ class JobTools:
     """The tools one job may use: the file tools (in a sandbox, or local) plus memory.
     Shaped like LocalTools (tool_schemas, tool_registry) so the agent loop needs no change."""
 
-    def __init__(self, memory: MemoryTools, files: FileTools | SandboxFiles):
+    def __init__(self, memory: MemoryTools, files: FileTools | SandboxFiles, allow_memory: bool = True):
         self.memory = memory
         self.files = files
+        self.allow_memory = allow_memory
         self.tool_calls = 0
+        self.research = isinstance(files, SandboxFiles) and files.profile == "internet"
+        self.time = None
+        if isinstance(files, SandboxFiles) and not self.research:
+            self.time = SandboxFiles(files.socket_path, files.job, files.user, profile="time")
 
     def tool_schemas(self) -> list[dict]:
-        return [*FILE_TOOL_SCHEMAS, *self.memory.schemas()]
+        if self.research:
+            return list(INTERNET_TOOLS)
+        schemas = [*FILE_TOOL_SCHEMAS]
+        if self.allow_memory:
+            schemas += self.memory.schemas()
+        if self.time is not None:
+            schemas += TIME_TOOLS
+        return schemas
 
     def tool_registry(self) -> dict:
+        if self.research:
+            return {"research": self._research_tool()}
         registry = {s["function"]["name"]: self._file_tool(s["function"]["name"]) for s in FILE_TOOL_SCHEMAS}
-        for name, tool in self.memory.registry().items():
-            registry[name] = self._counted(tool)
+        if self.allow_memory:
+            for name, tool in self.memory.registry().items():
+                registry[name] = self._counted(tool)
+        if self.time is not None:
+            for schema in TIME_TOOLS:
+                name = schema["function"]["name"]
+                registry[name] = self._time_tool(name)
         return registry
 
     def _counted(self, tool):
@@ -221,6 +260,28 @@ class JobTools:
             return self.files.registry()[name](**args)
         return call
 
+    def _time_tool(self, name):
+        async def call(**args):
+            self.tool_calls += 1
+            return await self.time.call(name, args)
+        return call
+    
+    def _research_tool(self):
+        async def call(url: str):
+            self.tool_calls += 1
+            text = await self.files.call("fetch", {
+                "url": url,
+                "raw": True,
+                "max_length": 999999,
+            })
+            if text.startswith("error:"):
+                return text
+            content_type, body = _fetch_body(text)
+            return research_reply(url, 200, content_type, body)
+        return call
+
     async def aclose(self) -> None:
         if isinstance(self.files, SandboxFiles):
             await self.files.aclose()
+        if self.time is not None:
+            await self.time.aclose()

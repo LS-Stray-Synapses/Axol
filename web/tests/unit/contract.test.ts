@@ -21,6 +21,7 @@ describe("contract validation", () => {
     { type: "model_status", model: "bonsai-2:27b", state: "loading" },
     { type: "model_status", model: "bonsai-2:27b", state: "ready" },
     { type: "model_status", model: "bonsai-2:27b", state: "unreachable" },
+    { type: "handoff", id: "h1", text: "found it" },
   ])("accepts $type", (event) => {
     expect(parseServerEvent(event)).toEqual({ ok: true, event });
   });

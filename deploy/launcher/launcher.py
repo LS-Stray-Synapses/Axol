@@ -62,9 +62,9 @@ def user_folder(root: Path, user: str) -> Path:
     return folder
 
 
-def podman_args(profile: dict, req: Request, folder: Path) -> list[str]:
+def podman_args(profile: dict, req: Request, folder: Path | None) -> list[str]:
     """The exact `podman run` arguments for one sandbox, from the profile and the checked request."""
-    return [
+    args = [
         "run", "--rm", "-i",
         "--log-driver", "none",  # its output is file contents: never copy it into the journal
         "--name", f"axol-job-{req.job}", "--label", f"axol.job={req.job}",
@@ -74,9 +74,13 @@ def podman_args(profile: dict, req: Request, folder: Path) -> list[str]:
         "--userns", "keep-id:uid=10001,gid=10001",
         "--memory", profile["memory"], "--cpus", profile["cpus"], "--pids-limit", str(profile["pids"]),
         "--timeout", str(profile["seconds"]),
-        "-v", f"{folder}:/workspace:{profile['workspace']}",
-        profile["image"],
     ]
+    if profile["workspace"] is not None:
+        args += ["-v", f"{folder}:/workspace:{profile['workspace']}"]
+    for key, value in profile.get("env", {}).items():
+        args += ["--env", f"{key}={value}"]
+    args.append(profile["image"])
+    return args
 
 
 async def podman(args: list[str]) -> asyncio.subprocess.Process:
@@ -157,7 +161,8 @@ class Launcher:
 
             try:
                 req = parse_request(line, self.profiles)
-                folder = user_folder(self.workspace_root, req.user)
+                profile = self.profiles[req.profile]
+                folder = user_folder(self.workspace_root, req.user) if profile["workspace"] is not None else None
                 self.take_place(req.user)
                 has_place = True
             except Refused as e:
@@ -165,7 +170,6 @@ class Launcher:
                 await answer(writer, {"error": str(e)})
                 return
 
-            profile = self.profiles[req.profile]
             proc = await self.spawn(podman_args(profile, req, folder))
             print(f"[launcher] started job {req.job} for user {req.user} ({req.profile})", flush=True)
             await answer(writer, {"ok": True})

@@ -6,16 +6,17 @@ tags: [architecture, security, guide]
 # Sandboxes: where the agent's tools run, and why
 
 > [!note] In short
-> Every message you send is a **job**. When the job first uses a file tool, Axol starts a
-> **throwaway container** for it, the *sandbox*. A sandbox:
-> - has **no network**;
-> - sees **only your own folder**;
-> - is deleted when the job ends.
+> Every message you send is a **job**. When the job first uses a tool, Axol starts a
+> **throwaway container** for it, the *sandbox*. A files sandbox has **no network** and
+> sees **only your own folder**. A time sandbox has no network and no folder. An internet
+> sandbox has no folder, and its only way out is the filtering proxy. Every sandbox is
+> deleted when the job ends.
 >
 > Only one small program, the **launcher**, may start sandboxes, and it starts nothing but
 > what its own list allows.
-> This is part 1 of project 3 in [Secure Axol](Secure%20Axol.md). The decisions are in
+> This is project 3 in [Secure Axol](Secure%20Axol.md), parts 1 and 2. The decisions are in
 > [ADR-0007](../Decisions/ADR-0007-job-sandboxes.md); the design and plan are in `docs/superpowers/`.
+> Part 2's proof is in the [review note](../Reviews/2026-12-18%20Internet%20jobs.md).
 
 ## Why
 
@@ -50,8 +51,7 @@ sequenceDiagram
     L->>P: podman rm -f axol-job-<job>
 ```
 
-The sandbox starts **lazily**, at the job's first file tool. A message that uses no file tool
-costs nothing.
+The sandbox starts **lazily**, at the job's first tool call. A files job opens a files sandbox, a clock call opens a time sandbox, and a research job opens an internet sandbox. A message that uses no tool costs nothing.
 
 ## The parts
 
@@ -61,20 +61,24 @@ costs nothing.
 | Sandbox tool server | [modules/sandbox_server.py](../../modules/sandbox_server.py) | Serves the file tools over MCP on stdin and stdout |
 | Sandbox image | [deploy/sandbox/Containerfile](../../deploy/sandbox/Containerfile) | Python (pinned by digest), `mcp`, the three files above, user 10001. Nothing else |
 | Launcher | [deploy/launcher/launcher.py](../../deploy/launcher/launcher.py) | The only part that starts containers. Standard library only. Run by systemd as `axol-launcher.service` |
-| Profiles | [deploy/launcher/profiles.json](../../deploy/launcher/profiles.json) | What each kind of sandbox gets. Today one profile: `files` |
-| Job runner | [modules/jobs.py](../../modules/jobs.py) | Opens the sandbox at the first file tool and speaks MCP to it through the launcher's socket (`SandboxFiles`, `JobTools`) |
+| Profiles | [deploy/launcher/profiles.json](../../deploy/launcher/profiles.json) | What each kind of sandbox gets: `files`, `time`, `internet` |
+| Job runner | [modules/jobs.py](../../modules/jobs.py) | Opens the sandbox at the first tool call and speaks MCP to it through the launcher's socket (`SandboxFiles`, `JobTools`) |
 | Job records | [modules/job_records.py](../../modules/job_records.py) | A `jobs` table in `axol.db`: who, which profile, how it ended, how many tool calls |
+| Time image | [deploy/time/](../../deploy/time/) | `mcp-server-time`, pinned. The model sees `deploy/time/tools.json` |
+| Internet image | [deploy/internet/](../../deploy/internet/) | `mcp-server-fetch`, pinned. The model sees only `research` |
+| Proxy | [deploy/proxy/proxy.py](../../deploy/proxy/proxy.py) | The only door out of `axol-egress`. Public addresses, ports 80 and 443 |
+| Handoff | [modules/handoff.py](../../modules/handoff.py) | `check_job`, and the Send gate between a research job and a files job |
 
-**Memory stays in the harness.** It's core data and gets its own rules later (part 4: jobs that
-touched the internet can't write it). **The `time` MCP server** stays in the harness too, for
-now: it has no files and no network. It moves into a sandbox with the other MCP servers in part 2.
+**Memory stays in the harness.** A research job never has `save_memory`. A files job that received a handoff does not have it either, until part 4's approval. **The harness runs no tool code.** `time` and `fetch` run in their own sandboxes.
 
 ## The walls, and what each one stops
 
 | Wall | Set by | Stops |
 |---|---|---|
-| `--network none`: no network at all, only `lo` | profile | sending your files anywhere; reaching the model or the harness |
+| `--network none`: no network at all, only `lo` | files and time profiles | sending your files anywhere; reaching the model or the harness |
+| `axol-egress` is `--internal`; the proxy is the only door | internet profile, `./axol` | an internet sandbox reaching the LAN, the VPN, this machine, or Axol |
 | One mount: `<workspace>/<user>` → `/workspace` | launcher, from the checked user id | seeing anyone else's files, `axol.db`, memory, chats |
+| `workspace: null`: no `-v` | time and internet profiles | a clock or web job seeing anyone's files |
 | The folder must already exist and not be a symlink | launcher | a made-up user id; a link pointing elsewhere |
 | `--read-only`, `/tmp` 64 MB in memory | profile | changing the sandbox's own programs |
 | `--cap-drop ALL`, `no-new-privileges`, user 10001 | profile | the usual ways out of a container |
@@ -178,7 +182,7 @@ Where the build added to or changed the plan, and why:
 | The sandbox's MCP session lives in a task of its own | the model may call tools in parallel, and anyio needs one task per session |
 | `communicate()`, not `wait()`, when a sandbox ends | `wait()` could hang forever on unread output and never free the place |
 
-**Still open:** pin the harness image by digest, as the sandbox is; move the `time` tool into a sandbox (part 2).
+**Still open:** pin the harness image by digest, as the sandbox is.
 
 ## Troubleshooting
 
@@ -196,9 +200,7 @@ Where the build added to or changed the plan, and why:
 What comes next, step by step, with the reason for each: [Job sandboxes: what's next](Sandboxes%20-%20next.md).
 
 
-- **Internet jobs** (part 2): an egress filter, the `research` tool, and splitting a mixed task
-  into an internet job and a files job, with the handoff shown and a "Send" gate. Later,
-  automatic checks of the handoff instead of a click.
+- **Internet jobs** (part 2) are done: [review](../Reviews/2026-12-18%20Internet%20jobs.md). Later, automatic checks of the handoff instead of a click.
 - **Undo, history and trash,** and an audit log you can read (part 3).
 - **Delegation and secrets** (part 4).
 - **Per-person disk quotas**, needed before any profile can write a lot.

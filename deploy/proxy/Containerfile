@@ -1,0 +1,16 @@
+# Axol egress proxy: the only door off axol-egress.
+# Build from the repo root:  podman build -f deploy/proxy/Containerfile -t axol-proxy .
+
+FROM docker.io/library/python:3.14-slim@sha256:080b4f1282edb604b21e61dfca35d1d215ed6cd1c17de27ccfc34e6fadc4ee49
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+WORKDIR /app
+
+COPY deploy/proxy/proxy.py ./proxy.py
+
+RUN groupadd --system --gid 10001 axol \
+ && useradd --system --no-create-home --uid 10001 --gid axol axol
+USER axol
+
+EXPOSE 3128
+ENTRYPOINT ["python", "proxy.py"]

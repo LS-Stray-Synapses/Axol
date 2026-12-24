@@ -21,9 +21,8 @@ def card_args(arguments: str) -> dict:
 
 
 class Agent():
-    def __init__(self, local_tools, mcp_tools, model_name: str, models: dict, messages: list[dict] | None = None):
+    def __init__(self, local_tools, model_name: str, models: dict, messages: list[dict] | None = None):
         self.local_tools = local_tools
-        self.mcp_tools = mcp_tools
         self.model_name = model_name
         self.models = models
         self.messages = messages if messages is not None else []
@@ -33,7 +32,7 @@ class Agent():
     # modules/userspace.py). The shared self.local_tools is only the fallback.
 
     def all_tool_schemas(self, tools=None) -> list[dict]:
-        return (tools or self.local_tools).tool_schemas() + self.mcp_tools.schemas()
+        return (tools or self.local_tools).tool_schemas()
 
     async def call_tool(self, name: str, args: dict, tools=None) -> str:
         local_registry = (tools or self.local_tools).tool_registry()
@@ -44,9 +43,6 @@ class Agent():
                 result = await result
                 
             return str(result)
-        if name in self.mcp_tools.sessions:
-            result = await  self.mcp_tools.sessions[name].call_tool(name, args)
-            return "\n".join(c.text for c in result.content if hasattr(c, "text"))
         return f"error: unknown tool {name}"
 
     async def safe_call(self, call: dict, tools=None) -> tuple[str, bool]:
@@ -65,6 +61,32 @@ class Agent():
                 return None  # ask again next turn (the model may still be loading)
             self._windows[model_name] = window
         return self._windows[model_name]
+
+    async def split_request(self, user_message: str, model_name: str | None = None) -> str:
+        """One model call, with no tools, that asks for the two halves of a mixed request."""
+        cfg = self.models[model_name or self.model_name]
+        client = AsyncOpenAI(base_url=cfg.host, api_key=cfg.api_key)
+        try:
+            reply = await client.chat.completions.create(
+                model=cfg.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": (
+                            "Split the user's request into JSON. "
+                            "Use the field research for the web part, and the field files "
+                            "for the part that uses their files. "
+                            "Omit a field when that half is not needed. "
+                            "Reply with JSON only."
+                        ),
+                    },
+                    {"role": "user", "content": user_message},
+                ],
+                stream=False,
+            )
+            return reply.choices[0].message.content or ""
+        finally:
+            await client.close()
 
     async def run_agent(self, user_message: str, messages: list[dict] | None = None,
                         model_name: str | None = None, tools=None, max_tool_calls: int | None = None):

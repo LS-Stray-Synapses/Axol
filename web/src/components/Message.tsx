@@ -4,6 +4,7 @@ import { Markdown } from "./Markdown";
 import { ThinkingBlock } from "./ThinkingBlock";
 import { ToolCard } from "./ToolCard";
 import { TurnStatsLine } from "./TurnStats";
+import { HandoffCard } from "./HandoffCard";
 
 function MessageImpl({ message }: { message: ChatMessage }) {
   if (message.role === "user") {
@@ -28,6 +29,8 @@ function MessageImpl({ message }: { message: ChatMessage }) {
             return (
               <ToolCard key={b.id} id={b.id} name={b.name} args={b.args} done={b.done} isError={b.isError} result={b.result} />
             );
+          case "handoff":
+            return <HandoffCard key={b.id} id={b.id} text={b.text} />;
         }
       })}
       {message.error && (

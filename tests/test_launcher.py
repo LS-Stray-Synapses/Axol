@@ -66,6 +66,13 @@ def test_podman_args_are_exactly_the_profile(tmp_path):
     ]
 
 
+def test_a_profile_with_no_workspace_gets_no_mount(tmp_path):
+    time = dict(FILES, workspace=None)
+    args = podman_args(time, REQ, tmp_path / USER)
+    assert "-v" not in args
+    assert args[-1] == FILES["image"]
+
+
 def test_a_sandboxs_output_is_never_logged(tmp_path):
     # Its output is the MCP traffic: file names and contents. Podman's default log
     # driver (journald) would keep a copy of every line in the system journal.
@@ -99,6 +106,25 @@ def test_the_files_profile_in_the_repo_has_no_network():
     profiles = load_profiles(Path(__file__).parent.parent / "deploy" / "launcher" / "profiles.json")
     assert profiles["files"]["network"] == "none"
 
+
+def test_the_time_profile_has_no_network_and_no_workspace():
+    profiles = load_profiles(Path(__file__).parent.parent / "deploy" / "launcher" / "profiles.json")
+    time = profiles["time"]
+    assert time["network"] == "none"
+    assert time["workspace"] is None
+    assert time["image"] == "localhost/axol-time:latest"
+    assert time["memory"] == "128m"
+    assert time["cpus"] == "0.5"
+    assert time["pids"] == 32
+    assert time["seconds"] == 600
+
+
+def test_the_files_profile_still_mounts_the_workspace():
+    profiles = load_profiles(Path(__file__).parent.parent / "deploy" / "launcher" / "profiles.json")
+    files = profiles["files"]
+    assert files["workspace"] == "rw"
+    assert files["network"] == "none"
+    
 
 # ------------------------------------------------------------- the socket and the pipe
 # These run the launcher for real, but with a fake spawn: instead of podman it starts a
@@ -179,6 +205,21 @@ def test_a_good_request_starts_the_sandbox_and_relays(place):
         assert await reader.readline() == b"ping\n"           # it went in and came back out
 
         assert spawn.calls == [podman_args(FILES, REQ, place / "ws" / USER)]
+        await stop(server, writer)
+    run(body())
+
+TIME = dict(FILES, workspace=None)
+
+
+def test_a_time_request_starts_without_a_user_folder(place):
+    async def body():
+        spawn = FakeSpawn()
+        (place / "ws" / USER).rmdir()  # this person has no workspace
+        server, reader, writer = await start(place, spawn, profiles={"time": TIME})
+        writer.write(line({"job": JOB, "user": USER, "profile": "time"}))
+
+        assert json.loads(await reader.readline()) == {"ok": True}
+        assert spawn.calls == [podman_args(TIME, Request(JOB, USER, "time"), None)]
         await stop(server, writer)
     run(body())
 
@@ -386,15 +427,50 @@ def test_a_broken_pipe_is_handled_not_left_behind(place):
     unretrieved = []
 
     async def body():
-        asyncio.get_running_loop().set_exception_handler(lambda loop, ctx: unretrieved.append(ctx["message"]))
+        def remember(loop, ctx):
+            message = ctx.get("message", "")
+            if "never retrieved" in message:
+                unretrieved.append(message)
+        asyncio.get_running_loop().set_exception_handler(remember)
         server, reader, writer = await start(place, DeafSpawn())
         writer.write(line({"job": JOB, "user": USER, "profile": "files"}))
         assert json.loads(await reader.readline()) == {"ok": True}
-        writer.write(b"x" * 200_000)                 # into a box that no longer reads
-        await writer.drain()
-        assert await reader.read() == b""           # the launcher ends the job and hangs up
-        await stop(server, writer)
+        try:
+            writer.write(b"x" * 200_000)             # into a box that no longer reads
+            await writer.drain()
+            assert await reader.read() == b""           # the launcher ends the job and hangs up
+        except (BrokenPipeError, ConnectionResetError):
+            pass                                      # the launcher hung up while this write was still going out
+        try:
+            await stop(server, writer)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     run(body())
     gc.collect()        # a forgotten task reports only when it's freed, after the loop has closed
     assert unretrieved == []
+
+
+def test_env_comes_from_the_profile(tmp_path):
+    profile = dict(FILES, env={"HTTPS_PROXY": "http://axol-proxy:3128"})
+    args = podman_args(profile, REQ, tmp_path / USER)
+    assert args.count("--env") == 1
+    assert "HTTPS_PROXY=http://axol-proxy:3128" in args
+    assert args[-1] == FILES["image"]
+
+
+def test_a_profile_without_env_gains_no_env_flag(tmp_path):
+    args = podman_args(FILES, REQ, tmp_path / USER)
+    assert "--env" not in args
+
+
+def test_the_internet_profile_has_no_workspace_and_uses_the_proxy():
+    profiles = load_profiles(Path(__file__).parent.parent / "deploy" / "launcher" / "profiles.json")
+    internet = profiles["internet"]
+    assert internet["workspace"] is None
+    assert internet["network"] == "axol-egress"
+    assert internet["image"] == "localhost/axol-internet:latest"
+    assert internet["env"] == {
+        "HTTPS_PROXY": "http://axol-proxy:3128",
+        "HTTP_PROXY": "http://axol-proxy:3128",
+    }

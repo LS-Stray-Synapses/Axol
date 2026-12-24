@@ -7,5 +7,27 @@
     "cpus": "1",
     "pids": 64,
     "seconds": 600
+  },
+  "time": {
+    "image": "localhost/axol-time:latest",
+    "network": "none",
+    "workspace": null,
+    "memory": "128m",
+    "cpus": "0.5",
+    "pids": 32,
+    "seconds": 600
+  },
+  "internet": {
+  "image": "localhost/axol-internet:latest",
+  "network": "axol-egress",
+  "workspace": null,
+  "memory": "512m",
+  "cpus": "1",
+  "pids": 64,
+  "seconds": 600,
+  "env": {
+    "HTTPS_PROXY": "http://axol-proxy:3128",
+    "HTTP_PROXY": "http://axol-proxy:3128"
   }
+}
 }

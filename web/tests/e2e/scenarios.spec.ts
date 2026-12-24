@@ -1,7 +1,9 @@
 // End-to-end: a real browser against the harness in scenario mode (AXOL_SCENARIOS=1,
 // no model; see playwright.config.ts), logged in as a test admin (auth.setup.ts).
 // Every scenario is run through the UI, then checked via harnessDebug (state) and the DOM.
-
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { E2E_DATA } from "./env";
 import { expect, test, type Page } from "@playwright/test";
 import type { HarnessDebug } from "../../src/debug";
 
@@ -53,6 +55,20 @@ async function run(page: Page, name: string) {
 
 const state = (page: Page) => page.evaluate(() => window.harnessDebug!.getState());
 const lastMessage = async (page: Page) => (await state(page)).messages.at(-1)!;
+
+function workspaceFiles(): string[] {
+  const root = join(E2E_DATA, "workspace");
+  const found: string[] = [];
+  const walk = (dir: string, prefix: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(join(dir, entry.name), rel);
+      else found.push(rel);
+    }
+  };
+  walk(root, "");
+  return found.sort();
+}
 
 test("selfTest passes on a fresh page", async ({ page }) => {
   const errors = await open(page);
@@ -455,4 +471,14 @@ test("chats: new chat, folders, drag to folder, stats line, survives reload", as
 
   await page.locator('[data-conversation] button:has-text("first chat")').click();
   await expect(page.locator('[data-role="user"]')).toHaveText("first chat");
+});
+
+test("handoff cancel leaves the workspace unchanged", async ({ page }) => {
+  await open(page);
+  const before = workspaceFiles();
+  const mark = await start(page, "handoff");
+  await page.waitForSelector("[data-handoff-card]");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await waitIdle(page, mark);
+  expect(workspaceFiles()).toEqual(before);
 });

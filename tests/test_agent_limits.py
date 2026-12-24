@@ -98,12 +98,6 @@ def sleeps(*seconds):
     return [("sleep", json.dumps({"seconds": s})) for s in seconds]
 
 
-class NoMCP:
-    sessions = {}
-
-    def schemas(self):
-        return []
-
 
 @pytest.fixture(autouse=True)
 def fresh_fake_model():
@@ -113,8 +107,7 @@ def fresh_fake_model():
 
 def new_agent(monkeypatch, tools):
     monkeypatch.setattr(agent_module, "AsyncOpenAI", FakeClient)
-    return Agent(tools, NoMCP(), "m", {"m": ModelConfig(host="http://x", model="m")})
-
+    return Agent(tools, "m", {"m": ModelConfig(host="http://x", model="m")})
 
 def run_turn(monkeypatch, tools, **kwargs):
     agent = new_agent(monkeypatch, tools)
